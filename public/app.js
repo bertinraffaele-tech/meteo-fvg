@@ -89,7 +89,7 @@ function drawFrase() {
   const dry = 'svcf'.includes(p.kind), [bg, ink] = dry && night(p.hours[0].time) ? ['#14284d', '#ffffff'] : TINT[p.kind], st = station(), t = st ? st.t : p.hours[0].est.temp, top = Math.max(2, ...p.hours.map(h => h.est.mm));
   const rained = st?.mm > 0 && !'rnt'.includes(p.hours[0].est.kind) ? ` Nell’ultima ora però ha piovuto: ${mmText(st.mm)}.` : '';
   el.style.background = bg; el.style.color = ink;
-  el.innerHTML = `<div class="say">${head}</div>${scena(bg)}<div class="say"><p class="nowt"><b>${r0(t)}°</b> ${st ? `misurati alle ${clock(st.ora)}` : 'adesso'}</p><h1>${`${p.text} ${p.temp}`.replace(/(alle|dalle) (?=\d)|(?<=\d) (?=grad)/g, m => m.trimEnd() + '\u00a0')}</h1></div>${notice()}
+  el.innerHTML = `<div class="say">${head}<p class="nowt"><b>${r0(t)}°</b> ${st ? `misurati alle ${clock(st.ora)}` : 'adesso'}</p><h1>${`${p.text} ${p.temp}`.replace(/(alle|dalle) (?=\d)|(?<=\d) (?=grad)/g, m => m.trimEnd() + '\u00a0')}</h1></div>${notice()}
 <div class="say"><div class="blocks" role="img" aria-label="Pioggia prevista nelle prossime ${p.hours.length} ore">${p.hours.map(h => `<i><u style="height:${h.est.mm >= 0.05 ? Math.max(12, r0(h.est.mm / top * 100)) : 0}%"></u></i>`).join('')}</div>
 <div class="axis"><span>Ora</span>${[4, 8].filter(i => p.hours[i]).map(i => `<span style="left:${i / p.hours.length * 100}%">${p.hours[i].time.slice(11)}</span>`).join('')}</div>
 <p class="trust">${p.trust}${rained}</p>
@@ -163,5 +163,8 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadOsmer(); if (S.view === 'radar') showRadar(S.place); } });
 setInterval(() => { if (!document.hidden && S.fc && S.days[0]?.hours[0].time !== localHour(S.fc.offset)) load(); }, 6e4);
+// Schermata di apertura: resta il tempo di godersela mentre arrivano i dati, un tocco la salta.
+const intro = $('intro'), closeIntro = () => { if (intro.classList.contains('via')) return; intro.classList.add('via'); setTimeout(() => intro.remove(), 350); };
+$('intro-scena').innerHTML = scena('#1c449c'); intro.onclick = closeIntro; setTimeout(closeIntro, 2800);
 load(); loadOsmer();
 if (!ANDROID && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
