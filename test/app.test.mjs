@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parse, buildDays, combine, kindOf, isNight, nearestStation, agreement } from '../public/forecast.js';
-import { parseBulletin, parseStation } from '../scripts/osmer.mjs';
+import { parseBulletin, parseStation } from '../public/osmer.js';
 import { fixture } from './fixture.mjs';
 const now = Date.parse('2026-12-31T13:20Z'), days = buildDays(parse(fixture()), now), names = d => d.models.map(m => m.name).join();
 test('oggi parte dall’ora locale corrente', () => { assert.equal(days[0].hours[0].time, '2026-12-31T14:00'); assert.equal(days.length, 7); });

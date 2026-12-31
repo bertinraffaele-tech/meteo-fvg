@@ -1,4 +1,5 @@
 import { MODELS, VARS, parse, buildDays, agreement, isNight, localHour, nearestStation } from './forecast.js';
+import { collectNear } from './osmer.js';
 import { showRadar, hideRadar, moveRadar } from './radar.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -106,10 +107,19 @@ async function load(force) {
   }
   draw();
 }
-async function loadOsmer() { try { const r = await fetch('data/osmer.json', { cache: 'no-cache' }); if (r.ok) { S.osmer = await r.json(); drawOggi(); } } catch {} }
+const ANDROID = location.hostname === 'app.meteofvg.invalid';
+async function loadOsmer() {
+  const p = S.place;
+  try {
+    let o;
+    if (ANDROID) { S.osmer ??= store.get('osmer'); o = await collectNear(p.lat, p.lon); store.set('osmer', o); }
+    else { const r = await fetch('data/osmer.json', { cache: 'no-cache' }); if (!r.ok) return; o = await r.json(); }
+    if (p === S.place) { S.osmer = o; drawOggi(); }
+  } catch { drawOggi(); }
+}
 
 const dlg = $('places'), msg = t => { $('p-msg').textContent = t; };
-function pick(p) { S.place = { name: p.name, lat: p.lat, lon: p.lon }; store.set('place', S.place); store.set('recent', [p, ...(store.get('recent') ?? []).filter(x => x.name !== p.name)].slice(0, 6)); Object.assign(S, { fc: null, days: [], at: 0, date: null, time: null }); dlg.close(); moveRadar(S.place); load(); }
+function pick(p) { S.place = { name: p.name, lat: p.lat, lon: p.lon }; store.set('place', S.place); store.set('recent', [p, ...(store.get('recent') ?? []).filter(x => x.name !== p.name)].slice(0, 6)); Object.assign(S, { fc: null, days: [], at: 0, date: null, time: null }); dlg.close(); moveRadar(S.place); load(); if (ANDROID) loadOsmer(); }
 function list(a) { $('results').innerHTML = a.map((p, i) => `<li><button data-i="${i}">${esc(p.name)}<small>${esc(p.sub ?? '')}</small></button></li>`).join(''); $('results').onclick = e => { const b = e.target.closest('button'); if (b) pick(a[+b.dataset.i]); }; }
 let timer, seq = 0;
 async function search() {
@@ -136,4 +146,4 @@ document.addEventListener('click', e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadOsmer(); if (S.view === 'radar') showRadar(S.place); } });
 setInterval(() => { if (!document.hidden && S.fc && S.days[0]?.hours[0].time !== localHour(S.fc.offset)) load(); }, 6e4);
 load(); loadOsmer();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!ANDROID && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
