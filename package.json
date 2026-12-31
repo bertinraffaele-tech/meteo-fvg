@@ -1,0 +1,1 @@
+{ "name": "meteo-fvg", "private": true, "type": "module", "scripts": { "osmer": "node scripts/osmer.mjs", "start": "node scripts/server.mjs", "test": "node --test" } }

@@ -1,0 +1,25 @@
+name: Pubblica app
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+  schedule: [{ cron: '38 * * * *' }] # i dati OSMER escono circa 30 minuti dopo l'ora
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: false }
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test
+      - id: p
+        uses: actions/configure-pages@v5
+      - run: node scripts/osmer.mjs
+        env: { SITE_URL: '${{ steps.p.outputs.base_url }}' }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: public }
+      - id: d
+        uses: actions/deploy-pages@v4

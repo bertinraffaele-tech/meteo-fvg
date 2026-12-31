@@ -1,0 +1,139 @@
+import { MODELS, VARS, parse, buildDays, agreement, isNight, localHour, nearestStation } from './forecast.js';
+import { showRadar, hideRadar, moveRadar } from './radar.js';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const S = { place: store.get('place') ?? { name: 'Udine', lat: 46.0693, lon: 13.2372 }, fc: null, at: 0, days: [], date: null, time: null, osmer: null, err: '', view: 'oggi' };
+
+const P = {
+  sun: 'M16 10a6 6 0 1 0 .01 0ZM16 3v2M16 27v2M3 16h2M27 16h2M6.8 6.8l1.4 1.4M23.8 23.8l1.4 1.4M25.2 6.8l-1.4 1.4M8.2 23.8l-1.4 1.4', small: 'M11 7a4.5 4.5 0 1 0 .01 0ZM11 2v1M2 11.5h1M4.6 5l.8.8M17.4 5l-.8.8',
+  moon: 'M20 4a12 12 0 1 0 8 17A10 10 0 0 1 20 4Z', low: 'M9 27h15a6 6 0 0 0 .6-12A8.5 8.5 0 0 0 8.4 16 5.5 5.5 0 0 0 9 27Z', high: 'M9 20h15a6 6 0 0 0 .6-12A8.5 8.5 0 0 0 8.4 9 5.5 5.5 0 0 0 9 20Z' };
+function icon(k, night, size = 28) {
+  const p = [], add = (d, a) => p.push(`<path d="${d}" ${a}/>`), sky = k === 's' || k === 'v';
+  if (sky) night ? add(P.moon, 'fill="#e0b22e"') : add(k === 's' ? P.sun : P.small, 'fill="#ffc527" stroke="#ffc527" stroke-width="2" stroke-linecap="round"');
+  if (k !== 's') add('rnt'.includes(k) ? P.high : P.low, `fill="${'rnt'.includes(k) ? '#71839b' : '#a3b1c2'}"`);
+  if (k === 'r') add('M11 24l-1.5 4M17 24l-1.5 4M23 24l-1.5 4', 'stroke="#1f5eff" stroke-width="2.4" stroke-linecap="round"');
+  if (k === 'n') add('M10 25v.01M16 28v.01M22 25v.01', 'stroke="#3d9be0" stroke-width="4" stroke-linecap="round"');
+  if (k === 't') add('M17 20l-4 6h4l-2 5 6-7h-4l2-4Z', 'fill="#ff8a1f"');
+  if (k === 'f') add('M5 30h22', 'stroke="#a3b1c2" stroke-width="2.4" stroke-linecap="round"');
+  return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">${p.join('')}</svg>`;
+}
+const r0 = x => { const v = Math.round(x); return Object.is(v, -0) ? 0 : v; }, mmText = v => (v >= 0.05 ? (v < 10 ? v.toFixed(1).replace('.', ',') : r0(v)) + ' mm' : '');
+const dt = d => new Date(d + 'T12:00:00Z'), fmt = (d, o) => new Intl.DateTimeFormat('it-IT', { timeZone: 'UTC', ...o }).format(dt(d));
+const dayName = d => (d.isToday ? 'Oggi' : fmt(d.date, { weekday: 'short' }).replace(/^./, c => c.toUpperCase())), dayLong = d => fmt(d, { weekday: 'long', day: 'numeric', month: 'long' });
+const clock = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }), night = t => isNight(t, S.place.lat, S.place.lon, S.fc.offset);
+const cap = s => s.replace(/^./, c => c.toUpperCase());
+const day = () => S.days.find(d => d.date === S.date) ?? S.days[0];
+
+function scene(k, dark, low) {
+  const grey = !'sv'.includes(k), c = dark ? ['#14284d', '#fff', '#2b4470', '#1d3357'] : low ? ['#ffb36b', '#10243e', '#8a6f94', '#5d5a80'] : grey ? ['#a9c3d8', '#10243e', '#7590aa', '#4f6d87'] : ['#6cc0f7', '#10243e', '#5b8fc4', '#3a6d9f'];
+  const orb = grey ? '' : `<circle cx="300" cy="${low ? 120 : 76}" r="30" fill="${dark ? '#f6e7b0' : '#ffc527'}"/>`;
+  const cl = k === 's' ? '' : `<path d="M232 150h128a27 27 0 0 0 0-54 21 21 0 0 0-15 5 44 44 0 0 0-83-2 28 28 0 0 0-30 51Z" fill="${dark ? '#5a6f94' : '#f4f8fb'}"/>`;
+  const drops = 'rnt'.includes(k) ? `<path d="${Array.from({ length: 26 }, (_, i) => `M${190 + (i * 53) % 196} ${158 + (i * 37) % 80}${k === 'n' ? 'v.01' : 'l-4 12'}`).join('')}" stroke="#fff" stroke-opacity=".8" stroke-width="${k === 'n' ? 5 : 2}" stroke-linecap="round"/>` : '';
+  return { bg: c[0], ink: c[1], svg: `<svg viewBox="0 0 390 240" preserveAspectRatio="xMidYMax slice" fill="none" aria-hidden="true">${orb}${cl}<path d="M-90 236 40 224 70 230 108 216 140 222 176 214 206 188 236 208 270 160 292 184 312 170 346 204 390 180 480 220V312H-90Z" fill="${c[2]}"/><path d="M270 160 292 184 282 196 270 184 258 198 250 188ZM312 170 330 188 318 192 306 188 303 176Z" fill="#fff" fill-opacity=".85"/><path d="M-90 262C40 236 74 240 112 252S190 232 236 242 330 222 390 236L480 230V312H-90Z" fill="${c[3]}"/>${drops}</svg>` };
+}
+function notice() {
+  const old = Date.now() - S.at > 3 * 36e5 && S.at;
+  if (S.err) return `<div class="note bad" role="alert">${esc(S.err)}${S.at ? ` Mostro i dati delle ${clock(S.at)}.` : ''} <button data-act="retry">Riprova</button></div>`;
+  return old ? `<div class="note">Dati di ${new Date(S.at).toLocaleString('it-IT', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}. <button data-act="retry">Aggiorna</button></div>` : '';
+}
+const daysBar = mini => `<div class="days${mini ? ' mini' : ''}">${S.days.map(d => `<button data-day="${d.date}" aria-pressed="${d === day()}" aria-label="${esc(dayLong(d.date))}"><b>${dayName(d)}</b>${mini ? '' : `${icon(d.kind, false, 30)}<i>${r0(d.max)}°</i><s>${r0(d.min)}°</s>`}</button>`).join('')}</div>`;
+
+function bulletin(d) {
+  const o = S.osmer; if (!o) return '';
+  const inFvg = S.place.lat > 45.5 && S.place.lat < 46.7 && S.place.lon > 12.3 && S.place.lon < 14; if (!inFvg) return '';
+  let g, b; for (b of o.bollettini) if ((g = b.giorni.find(x => x.data === d.date))) break;
+  const last = o.bollettini[0], end = last.giorni.at(-1).data;
+  const src = x => `<p class="src">Emesso ${new Date(x.emesso).toLocaleString('it-IT', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}. Fonte: <a href="https://www.meteo.fvg.it/">ARPA FVG</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.it">CC BY 4.0</a>.</p>`;
+  if (g) return `<section class="osmer"><h2>Bollettino OSMER, ${esc(dayLong(d.date))}</h2><p>${esc(g.testo)}</p>${g.attendibilita ? `<p><b>Attendibilità ${g.attendibilita}%</b></p>` : ''}${src(b)}</section>`;
+  const next = new Date(dt(end).getTime() + 864e5).toISOString().slice(0, 10);
+  if (d.date === next && last.tendenza) return `<section class="osmer"><h2>Tendenza OSMER, dopo ${esc(fmt(end, { weekday: 'long' }))}</h2><p>${esc(last.tendenza)}</p>${src(last)}</section>`;
+  return '';
+}
+function strip(d) {
+  const W = 56, hs = d.hours, ts = hs.map(h => h.est.temp), lo = Math.min(...ts), sp = Math.max(4, Math.max(...ts) - lo), y = t => 114 - (t - lo) / sp * 22, top = Math.max(2, ...hs.map(h => h.est.mm));
+  const c = ts.map((t, i) => (i ? `C${i * W} ${y(ts[i - 1])} ${i * W} ${y(t)} ${i * W + 28} ${y(t)}` : `M28 ${y(t)}`)).join('');
+  return `<div class="strip"><div><svg class="curve" width="${hs.length * W}" height="172" fill="none" aria-hidden="true"><path d="${c}" stroke="#ff8a1f" stroke-width="3" stroke-linecap="round"/></svg>${hs.map(h => `<button data-hour="${h.time}" aria-pressed="${h.time === S.time}">${d.isToday && h === hs[0] ? 'Ora' : h.time.slice(11)}${icon(h.est.kind, night(h.time))}<em style="top:${r0(y(h.est.temp) - 25)}px">${r0(h.est.temp)}°</em><u style="height:${r0(h.est.mm / top * 18)}px"></u><small>${mmText(h.est.mm)}</small></button>`).join('')}</div></div>`;
+}
+function drawOggi() {
+  const d = day();
+  if (!d) { $('oggi').innerHTML = `<section class="hero" style="background:#6cc0f7"><button class="place" data-act="places">${esc(S.place.name)}</button></section>${notice() || '<div class="note" role="status">Carico le previsioni…</div>'}`; return; }
+  const h = d.hours.find(x => x.time === S.time) ?? d.hours[0], e = h.est, isNow = d.isToday && h === d.hours[0], dark = night(h.time), t = Date.parse(h.time + 'Z'), iso = x => new Date(x).toISOString().slice(0, 16);
+  const low = !dark && 'sv'.includes(e.kind) && (night(iso(t - 36e5)) || night(iso(t + 36e5))), sc = scene(e.kind, dark, low);
+  const st = isNow ? nearestStation(S.osmer?.stazioni.filter(x => Math.abs(Date.now() - Date.parse(x.ora)) < 2.5 * 36e5), S.place.lat, S.place.lon, S.fc.elevation) : null;
+  const seen = e.of < 2 ? (e.wet ? 'sì' : 'no') : e.wet === 0 ? 'no' : e.wet === e.of ? 'sì, tutti' : `${e.wet} modelli su ${e.of}`;
+  const old = document.querySelector('.strip')?.scrollLeft ?? 0, scr = $('oggi').scrollTop;
+  $('oggi').innerHTML = `<section class="hero" style="background:${sc.bg};color:${sc.ink}">${sc.svg}<button class="place" data-act="places"><svg class="pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>${esc(S.place.name)}</button>
+<div class="when">${isNow ? 'Adesso' : cap(fmt(d.date, { weekday: 'long', day: 'numeric' })) + ', ore ' + h.time.slice(11)}</div><div class="big">${r0(st ? st.t : e.temp)}°</div><div class="cond">${e.label}</div></section>
+<div class="facts"><span>${e.kind === 'n' ? 'Neve' : 'Pioggia'} <b>${seen}</b></span><span>Vento <b>${e.wind === null ? '–' : r0(e.wind) + ' km/h'}</b></span><span>Umidità <b>${e.hum === null ? '–' : r0(e.hum) + '%'}</b></span></div>
+${notice()}${st ? `<div class="note">Temperatura misurata a ${esc(st.nome)} alle ${clock(st.ora)}${st.mm > 0 ? `, ${mmText(st.mm)} nell’ultima ora` : ''}. Il resto è previsto.</div>` : ''}
+${daysBar()}${strip(d)}
+<button class="trio" data-go="modelli"><span>Ore ${h.time.slice(11)}, modello per modello<em>Vedi tutte</em></span><span>${h.cells.map((c, i) => `<span>${icon(c.kind, dark, 26)}<span style="display:block"><small>${d.models[i].name}</small><b>${r0(c.temp)}°</b></span></span>`).join('')}</span></button>
+${bulletin(d)}<p class="src">Modelli tramite <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), aggiornati alle ${clock(S.at)}. Per le allerte segui la Protezione Civile.</p>`;
+  document.querySelector('.strip').scrollLeft = old; $('oggi').scrollTop = scr;
+}
+function drawModelli() {
+  const d = day(); if (!d) { $('modelli').innerHTML = `<header class="mhead"><h1>Tre modelli, una stima</h1></header>${notice()}`; return; }
+  const a = agreement(d), cell = (c, t, e) => `<td${e ? ' class="e"' : ''}><span>${icon(c.kind, night(t), e ? 26 : 22)}${r0(c.temp)}°</span><small>${mmText(c.mm)}</small></td>`;
+  $('modelli').innerHTML = `<header class="mhead"><h1>${['', 'Un solo modello', 'Due modelli, una stima', 'Tre modelli, una stima'][d.models.length]}</h1><p><b>${esc(S.place.name)}, ${esc(dayLong(d.date))}. ${a.title}.</b> ${a.text}</p></header>${notice()}${daysBar(true)}
+<div class="scroll" tabindex="0" aria-label="Previsioni orarie"><table><thead><tr><th scope="col">Ora</th><th scope="col" class="e">Stima</th>${d.models.map(m => `<th scope="col">${m.name}</th>`).join('')}</tr></thead><tbody>${d.hours.map((h, i) => `<tr><th scope="row">${d.isToday && !i ? 'Ora' : h.time.slice(11)}</th>${cell(h.est, h.time, 1)}${h.cells.map(c => cell(c, h.time)).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function draw() { drawOggi(); drawModelli(); }
+function go(v) { S.view = v; for (const x of ['oggi', 'radar', 'modelli']) $(x).hidden = x !== v; document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === v)); v === 'radar' ? showRadar(S.place) : hideRadar(); }
+
+const key = p => `fc:${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
+function use(raw, at) {
+  S.fc = parse(raw); S.at = at; S.days = buildDays(S.fc).slice(0, 7);
+  if (!S.days.some(d => d.date === S.date)) S.date = S.days[0]?.date;
+  const d = day(); if (d && !d.hours.some(h => h.time === S.time)) S.time = (d.hours.find(h => h.time.endsWith('12:00') && !d.isToday) ?? d.hours[0]).time;
+}
+let ticket = 0;
+async function load(force) {
+  const p = S.place, my = ++ticket, c = store.get(key(p)); S.err = '';
+  if (c) try { use(c.raw, c.at); } catch { S.at = 0; }
+  draw(); if (c && S.days.length && !force && Date.now() - c.at < 30 * 6e4) return;
+  try {
+    const q = new URLSearchParams({ latitude: p.lat, longitude: p.lon, hourly: VARS.join(), models: MODELS.map(m => m.id).join(), forecast_days: 7, timezone: 'auto' });
+    const r = await fetch('https://api.open-meteo.com/v1/forecast?' + q, { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw Object.assign(new Error(), { status: r.status });
+    const raw = await r.json(); if (my !== ticket) return;
+    use(raw, Date.now());
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith('fc:') && k !== key(p)) localStorage.removeItem(k); } catch {}
+    store.set(key(p), { raw, at: S.at });
+  } catch (e) {
+    if (my !== ticket) return;
+    S.err = e.status === 429 ? 'Troppe richieste a Open-Meteo per oggi da questa rete.' : navigator.onLine === false ? 'Sei senza connessione.' : 'Non riesco a scaricare le previsioni.';
+  }
+  draw();
+}
+async function loadOsmer() { try { const r = await fetch('data/osmer.json', { cache: 'no-cache' }); if (r.ok) { S.osmer = await r.json(); drawOggi(); } } catch {} }
+
+const dlg = $('places'), msg = t => { $('p-msg').textContent = t; };
+function pick(p) { S.place = { name: p.name, lat: p.lat, lon: p.lon }; store.set('place', S.place); store.set('recent', [p, ...(store.get('recent') ?? []).filter(x => x.name !== p.name)].slice(0, 6)); Object.assign(S, { fc: null, days: [], at: 0, date: null, time: null }); dlg.close(); moveRadar(S.place); load(); }
+function list(a) { $('results').innerHTML = a.map((p, i) => `<li><button data-i="${i}">${esc(p.name)}<small>${esc(p.sub ?? '')}</small></button></li>`).join(''); $('results').onclick = e => { const b = e.target.closest('button'); if (b) pick(a[+b.dataset.i]); }; }
+let timer, seq = 0;
+async function search() {
+  const q = $('q').value.trim(), n = ++seq; if (q.length < 2) { msg(''); list(store.get('recent') ?? []); return; }
+  try {
+    const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: q, count: 10, language: 'it' })); if (!r.ok) throw 0;
+    const j = await r.json(); if (n !== seq) return;
+    const a = (j.results ?? []).sort((x, y) => (y.country_code === 'IT') - (x.country_code === 'IT')).map(x => ({ name: x.name, lat: x.latitude, lon: x.longitude, sub: [x.admin3 !== x.name && x.admin3, x.admin2, x.admin1, x.country].filter(Boolean).join(', ') }));
+    msg(a.length ? '' : 'Nessuna località trovata.'); list(a);
+  } catch { if (n === seq) msg('Ricerca non riuscita. Controlla la connessione.'); }
+}
+$('q').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
+$('search').onsubmit = e => { e.preventDefault(); clearTimeout(timer); search(); };
+$('close').onclick = () => dlg.close();
+$('gps').onclick = () => { msg('Cerco la posizione…'); navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => { msg(''); pick({ name: 'La mia posizione', lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }); }, () => msg('Posizione non disponibile. Controlla il permesso del browser.'), { timeout: 12000, maximumAge: 6e5 }) : msg('Questo browser non fornisce la posizione.'); };
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const { go: v, day: d, hour, act } = b.dataset;
+  if (v) go(v);
+  else if (d) { S.date = d; const x = day(); S.time = (x.hours.find(h => h.time.endsWith('12:00') && !x.isToday) ?? x.hours[0]).time; draw(); const s = document.querySelector('.strip'); if (s) s.scrollLeft = Math.max(0, x.hours.findIndex(h => h.time === S.time) * 56 - 112); }
+  else if (hour) { S.time = hour; drawOggi(); }
+  else if (act === 'retry') load(true);
+  else if (act === 'places') { $('q').value = ''; msg(''); list(store.get('recent') ?? []); dlg.showModal(); }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadOsmer(); if (S.view === 'radar') showRadar(S.place); } });
+setInterval(() => { if (!document.hidden && S.fc && S.days[0]?.hours[0].time !== localHour(S.fc.offset)) load(); }, 6e4);
+load(); loadOsmer();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

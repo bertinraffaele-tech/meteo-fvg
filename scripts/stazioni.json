@@ -1,0 +1,611 @@
+[
+{
+"id": "BIC",
+"nome": "Bicinicco",
+"lat": 45.9288,
+"lon": 13.2401,
+"quota": 33
+},
+{
+"id": "BRU",
+"nome": "Brugnera",
+"lat": 45.918,
+"lon": 12.545,
+"quota": 22
+},
+{
+"id": "CAP",
+"nome": "Capriva del Friuli",
+"lat": 45.9581,
+"lon": 13.5123,
+"quota": 85
+},
+{
+"id": "CDP",
+"nome": "Cave del Predil",
+"lat": 46.4371,
+"lon": 13.5677,
+"quota": 914
+},
+{
+"id": "CHI",
+"nome": "Chievolis",
+"lat": 46.2545,
+"lon": 12.734,
+"quota": 345
+},
+{
+"id": "CIV",
+"nome": "Cividale del Friuli",
+"lat": 46.0805,
+"lon": 13.42,
+"quota": 127
+},
+{
+"id": "COD",
+"nome": "Codroipo",
+"lat": 45.9524,
+"lon": 13.0027,
+"quota": 37
+},
+{
+"id": "ENE",
+"nome": "Enemonzo",
+"lat": 46.4104,
+"lon": 12.8625,
+"quota": 438
+},
+{
+"id": "FAG",
+"nome": "Fagagna",
+"lat": 46.1017,
+"lon": 13.0739,
+"quota": 148
+},
+{
+"id": "FOS",
+"nome": "Fossalon",
+"lat": 45.7148,
+"lon": 13.4588,
+"quota": 0
+},
+{
+"id": "FSP",
+"nome": "Forni di Sopra",
+"lat": 46.4098,
+"lon": 12.5937,
+"quota": 922
+},
+{
+"id": "GEM",
+"nome": "Gemona del Friuli",
+"lat": 46.2788,
+"lon": 13.1411,
+"quota": 184
+},
+{
+"id": "GRA",
+"nome": "Gradisca d'Is.",
+"lat": 45.8898,
+"lon": 13.4818,
+"quota": 29
+},
+{
+"id": "LAU",
+"nome": "Lauzacco",
+"lat": 45.9821,
+"lon": 13.2725,
+"quota": 60
+},
+{
+"id": "LIG",
+"nome": "Lignano Sabbiadoro",
+"lat": 45.6866,
+"lon": 13.1211,
+"quota": 7
+},
+{
+"id": "LSR",
+"nome": "Monte Lussari",
+"lat": 46.4825,
+"lon": 13.5204,
+"quota": 1760
+},
+{
+"id": "MAT",
+"nome": "Monte Matajur",
+"lat": 46.2117,
+"lon": 13.5291,
+"quota": 1630
+},
+{
+"id": "MGG",
+"nome": "Muggia",
+"lat": 45.6105,
+"lon": 13.7526,
+"quota": 2
+},
+{
+"id": "MUS",
+"nome": "Musi",
+"lat": 46.3127,
+"lon": 13.2746,
+"quota": 619
+},
+{
+"id": "PAL",
+"nome": "Palazzolo dello Stella",
+"lat": 45.8057,
+"lon": 13.0526,
+"quota": 5
+},
+{
+"id": "PDA",
+"nome": "Pala d'Altei",
+"lat": 46.1573,
+"lon": 12.5977,
+"quota": 1528
+},
+{
+"id": "PIA",
+"nome": "Piancavallo",
+"lat": 46.1149,
+"lon": 12.5244,
+"quota": 1275
+},
+{
+"id": "SAN",
+"nome": "San Vito al Tgl.",
+"lat": 45.8957,
+"lon": 12.815,
+"quota": 21
+},
+{
+"id": "SGO",
+"nome": "Sgonico",
+"lat": 45.738,
+"lon": 13.742,
+"quota": 268
+},
+{
+"id": "TAL",
+"nome": "Talmassons",
+"lat": 45.8823,
+"lon": 13.1557,
+"quota": 16
+},
+{
+"id": "TAR",
+"nome": "Tarvisio",
+"lat": 46.5108,
+"lon": 13.5518,
+"quota": 794
+},
+{
+"id": "UDI",
+"nome": "Udine S.O.",
+"lat": 46.0352,
+"lon": 13.2267,
+"quota": 91
+},
+{
+"id": "VIV",
+"nome": "Vivaro",
+"lat": 46.0765,
+"lon": 12.7688,
+"quota": 142
+},
+{
+"id": "ZON",
+"nome": "Monte Zoncolan",
+"lat": 46.5024,
+"lon": 12.9262,
+"quota": 1750
+},
+{
+"id": "178200",
+"nome": "Grado Meteo",
+"lat": 45.6804,
+"lon": 13.3733,
+"quota": 0
+},
+{
+"id": "499800",
+"nome": "Rifugio Marinelli",
+"lat": 46.5946,
+"lon": 12.895,
+"quota": 2180
+},
+{
+"id": "503700",
+"nome": "Col della Gallina Meteo",
+"lat": 46.0549,
+"lon": 12.4659,
+"quota": 1336
+},
+{
+"id": "503800",
+"nome": "Rest",
+"lat": 46.352,
+"lon": 12.8025,
+"quota": 1781
+},
+{
+"id": "A009",
+"nome": "Val dei Sass",
+"lat": 46.1146,
+"lon": 12.492,
+"quota": 1808
+},
+{
+"id": "A202",
+"nome": "Tramonti di Sotto",
+"lat": 46.2982,
+"lon": 12.7931,
+"quota": 370
+},
+{
+"id": "A226",
+"nome": "Malga Valine",
+"lat": 46.2359,
+"lon": 12.6761,
+"quota": 1346
+},
+{
+"id": "A261",
+"nome": "Maniago",
+"lat": 46.174,
+"lon": 12.7187,
+"quota": 283
+},
+{
+"id": "A280",
+"nome": "Arba",
+"lat": 46.1426,
+"lon": 12.8082,
+"quota": 199
+},
+{
+"id": "A303",
+"nome": "Pordenone Meteo",
+"lat": 45.9587,
+"lon": 12.6497,
+"quota": 36
+},
+{
+"id": "A401",
+"nome": "Cimolais",
+"lat": 46.2857,
+"lon": 12.4408,
+"quota": 650
+},
+{
+"id": "A409",
+"nome": "Baldass",
+"lat": 46.2423,
+"lon": 12.573,
+"quota": 1817
+},
+{
+"id": "A410",
+"nome": "Casera Podestine",
+"lat": 46.2974,
+"lon": 12.6018,
+"quota": 1015
+},
+{
+"id": "A414",
+"nome": "Forcella Savalons",
+"lat": 46.3492,
+"lon": 12.486,
+"quota": 1935
+},
+{
+"id": "A422",
+"nome": "Prescudin",
+"lat": 46.1929,
+"lon": 12.489,
+"quota": 640
+},
+{
+"id": "A463",
+"nome": "Barcis",
+"lat": 46.1932,
+"lon": 12.571,
+"quota": 458
+},
+{
+"id": "A467",
+"nome": "Pala Barzana",
+"lat": 46.196,
+"lon": 12.6591,
+"quota": 845
+},
+{
+"id": "B004",
+"nome": "Rifugio Maniago",
+"lat": 46.3207,
+"lon": 12.3937,
+"quota": 1717
+},
+{
+"id": "C009",
+"nome": "Varmost M.te Simone",
+"lat": 46.4548,
+"lon": 12.5601,
+"quota": 1870
+},
+{
+"id": "C052",
+"nome": "Sella Chianzutan",
+"lat": 46.3589,
+"lon": 12.9403,
+"quota": 954
+},
+{
+"id": "C100",
+"nome": "Sauris di Sopra",
+"lat": 46.4673,
+"lon": 12.682,
+"quota": 1414
+},
+{
+"id": "C150",
+"nome": "Forni Avoltri",
+"lat": 46.5867,
+"lon": 12.7737,
+"quota": 888
+},
+{
+"id": "C154",
+"nome": "Pesariis",
+"lat": 46.5219,
+"lon": 12.7752,
+"quota": 710
+},
+{
+"id": "C155",
+"nome": "Comeglians",
+"lat": 46.5057,
+"lon": 12.8645,
+"quota": 537
+},
+{
+"id": "C201",
+"nome": "Timau",
+"lat": 46.5764,
+"lon": 13.0068,
+"quota": 815
+},
+{
+"id": "C207",
+"nome": "Pramosio",
+"lat": 46.5873,
+"lon": 13.0293,
+"quota": 1522
+},
+{
+"id": "C230",
+"nome": "Paularo",
+"lat": 46.5264,
+"lon": 13.121,
+"quota": 690
+},
+{
+"id": "C236",
+"nome": "Casera Del Mestri",
+"lat": 46.4813,
+"lon": 13.1411,
+"quota": 1515
+},
+{
+"id": "C263",
+"nome": "Tolmezzo meteo",
+"lat": 46.4219,
+"lon": 13.0218,
+"quota": 354
+},
+{
+"id": "C301",
+"nome": "Val Ugovizza",
+"lat": 46.5432,
+"lon": 13.4749,
+"quota": 1146
+},
+{
+"id": "C304",
+"nome": "Malborghetto F.Fella",
+"lat": 46.5079,
+"lon": 13.4417,
+"quota": 733
+},
+{
+"id": "C307",
+"nome": "Malga Acomizza",
+"lat": 46.5482,
+"lon": 13.5154,
+"quota": 1729
+},
+{
+"id": "C333",
+"nome": "Pontebba T.P.",
+"lat": 46.5061,
+"lon": 13.3075,
+"quota": 568
+},
+{
+"id": "C362",
+"nome": "Chiout",
+"lat": 46.4522,
+"lon": 13.3719,
+"quota": 804
+},
+{
+"id": "C411",
+"nome": "Chiusaforte",
+"lat": 46.4048,
+"lon": 13.3174,
+"quota": 400
+},
+{
+"id": "C412",
+"nome": "Livinal Lunc",
+"lat": 46.3751,
+"lon": 13.4697,
+"quota": 1837
+},
+{
+"id": "C420",
+"nome": "Coritis",
+"lat": 46.3477,
+"lon": 13.3952,
+"quota": 641
+},
+{
+"id": "C445",
+"nome": "Bivacco Bianchi",
+"lat": 46.4562,
+"lon": 13.2487,
+"quota": 1685
+},
+{
+"id": "C464",
+"nome": "Moggio Udinese",
+"lat": 46.4001,
+"lon": 13.1851,
+"quota": 310
+},
+{
+"id": "C551",
+"nome": "Alesso",
+"lat": 46.3092,
+"lon": 13.0556,
+"quota": 213
+},
+{
+"id": "C553",
+"nome": "Osoppo",
+"lat": 46.2365,
+"lon": 13.0714,
+"quota": 172
+},
+{
+"id": "C600",
+"nome": "S.Francesco T.P.",
+"lat": 46.3125,
+"lon": 12.9363,
+"quota": 389
+},
+{
+"id": "C603",
+"nome": "Monte Prat",
+"lat": 46.2411,
+"lon": 12.9931,
+"quota": 776
+},
+{
+"id": "D101",
+"nome": "Mure",
+"lat": 45.8404,
+"lon": 12.8051,
+"quota": 8
+},
+{
+"id": "D300",
+"nome": "Zuiano",
+"lat": 45.8741,
+"lon": 12.713,
+"quota": 15
+},
+{
+"id": "E513",
+"nome": "Pantianicco",
+"lat": 46.0142,
+"lon": 13.0393,
+"quota": 75
+},
+{
+"id": "G001",
+"nome": "Zeglianutto",
+"lat": 46.1961,
+"lon": 13.1534,
+"quota": 217
+},
+{
+"id": "G200",
+"nome": "Tricesimo",
+"lat": 46.1514,
+"lon": 13.214,
+"quota": 200
+},
+{
+"id": "J405",
+"nome": "Palmanova",
+"lat": 45.9109,
+"lon": 13.3332,
+"quota": 42
+},
+{
+"id": "N108",
+"nome": "Gran Monte",
+"lat": 46.2907,
+"lon": 13.3508,
+"quota": 1422
+},
+{
+"id": "N302",
+"nome": "Povoletto",
+"lat": 46.1229,
+"lon": 13.3091,
+"quota": 131
+},
+{
+"id": "N400",
+"nome": "Platischis",
+"lat": 46.2429,
+"lon": 13.38,
+"quota": 657
+},
+{
+"id": "N404",
+"nome": "Pulfero",
+"lat": 46.1732,
+"lon": 13.4833,
+"quota": 184
+},
+{
+"id": "N405",
+"nome": "Montemaggiore",
+"lat": 46.1945,
+"lon": 13.5329,
+"quota": 1085
+},
+{
+"id": "N406",
+"nome": "S.Volfango",
+"lat": 46.1649,
+"lon": 13.6425,
+"quota": 650
+},
+{
+"id": "N701",
+"nome": "Gorizia Aeroporto",
+"lat": 45.9104,
+"lon": 13.5955,
+"quota": 68
+},
+{
+"id": "P005",
+"nome": "Monfalcone pluvio",
+"lat": 45.7965,
+"lon": 13.5115,
+"quota": 4
+},
+{
+"id": "V005",
+"nome": "Fusine Valico",
+"lat": 46.496,
+"lon": 13.6868,
+"quota": 849
+}
+]

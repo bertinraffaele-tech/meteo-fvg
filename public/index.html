@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meteo FVG</title>
+<meta name="description" content="Previsioni ora per ora con tre modelli a confronto, bollettino OSMER e radar.">
+<meta name="theme-color" content="#10243e">
+<meta name="apple-mobile-web-app-title" content="Meteo FVG">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="oggi" class="view"></main>
+<main id="radar" class="view" hidden>
+  <div id="map"></div>
+  <header class="rhead"><h1>Radar</h1><button id="b-rain" aria-pressed="true">Pioggia</button><button id="b-cloud" aria-pressed="true">Nuvole</button></header>
+  <section class="player">
+    <div class="prow"><button id="play" aria-label="Avvia animazione"></button><div><strong id="r-time">--:--</strong><span id="r-note">Carico il radar…</span></div></div>
+    <input id="r-range" type="range" min="0" max="0" value="0" aria-label="Ora del radar">
+    <div class="scale"><span>Debole</span><i></i><span>Forte</span></div>
+    <p class="credits">Radar <a href="https://www.rainviewer.com/">RainViewer</a>. Nuvole © EUMETSAT. Confini openpolis e Natural Earth.</p>
+  </section>
+</main>
+<main id="modelli" class="view" hidden></main>
+<nav aria-label="Sezioni">
+  <button data-go="oggi" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 11a3.500 3.500 0 0 0 1 7Z"/></svg>Previsioni</button>
+  <button data-go="radar" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 12l6-6M20.500 9A9 9 0 1 1 15 3.500M15.900 11a4 4 0 1 1-3-3"/></svg>Radar</button>
+  <button data-go="modelli" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16M8 5v4M15 10v4M10 15v4"/></svg>Modelli</button>
+</nav>
+<dialog id="places" aria-label="Scegli la località">
+  <form id="search"><input id="q" type="search" placeholder="Cerca un comune" aria-label="Cerca un comune" autocomplete="off"><button type="button" id="close">Chiudi</button></form>
+  <button id="gps">Usa la mia posizione</button>
+  <p id="p-msg" role="status"></p>
+  <ul id="results"></ul>
+</dialog>
+<script src="lib/leaflet.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
