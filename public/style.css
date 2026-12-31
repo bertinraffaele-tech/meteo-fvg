@@ -71,3 +71,9 @@ dialog{width:min(100%,560px);max-width:none;height:100%;max-height:none;margin:0
 #frase li button{width:100%;min-height:46px;display:flex;align-items:center;gap:12px;text-align:left;font-size:17px;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent)}#frase li b:first-child{width:92px}#frase li span{flex:1}
 .classic{width:100%;min-height:50px;margin:14px 0;border-radius:14px;border:2px solid currentColor;font-size:16px;font-weight:700}.cred{font-size:13px;padding-bottom:18px}
 #frase :focus-visible{outline-color:currentColor}
+.scena{display:block;width:100%;height:auto;margin-top:6px}
+.cade{transform:translateY(var(--y));animation:cade 6s linear infinite}@keyframes cade{from{transform:translateY(-10px)}to{transform:translateY(300px)}}
+.versa{stroke-dasharray:14 3;animation:versa .5s linear infinite}@keyframes versa{to{stroke-dashoffset:-17}}
+@media(prefers-reduced-motion:reduce){.cade,.versa{animation:none}}
+#frase .nowt{margin-top:0}#frase h1{font-size:clamp(32px,10.500vw,48px);margin:8px 0 18px}
+.scena{margin-top:-14px}

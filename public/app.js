@@ -1,5 +1,6 @@
 import { MODELS, VARS, parse, buildDays, agreement, isNight, localHour, nearestStation, phrase, dayWords } from './forecast.js';
 import { collectNear } from './osmer.js';
+import { scena } from './scena.js';
 import { showRadar, hideRadar, moveRadar } from './radar.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -88,7 +89,7 @@ function drawFrase() {
   const dry = 'svcf'.includes(p.kind), [bg, ink] = dry && night(p.hours[0].time) ? ['#14284d', '#ffffff'] : TINT[p.kind], st = station(), t = st ? st.t : p.hours[0].est.temp, top = Math.max(2, ...p.hours.map(h => h.est.mm));
   const rained = st?.mm > 0 && !'rnt'.includes(p.hours[0].est.kind) ? ` Nell’ultima ora però ha piovuto: ${mmText(st.mm)}.` : '';
   el.style.background = bg; el.style.color = ink;
-  el.innerHTML = `<div class="say">${head}<p class="nowt"><b>${r0(t)}°</b> ${st ? `misurati alle ${clock(st.ora)}` : 'adesso'}</p><h1>${`${p.text} ${p.temp}`.replace(/(alle|dalle) (?=\d)|(?<=\d) (?=grad)/g, m => m.trimEnd() + '\u00a0')}</h1></div>${notice()}
+  el.innerHTML = `<div class="say">${head}</div>${scena(bg)}<div class="say"><p class="nowt"><b>${r0(t)}°</b> ${st ? `misurati alle ${clock(st.ora)}` : 'adesso'}</p><h1>${`${p.text} ${p.temp}`.replace(/(alle|dalle) (?=\d)|(?<=\d) (?=grad)/g, m => m.trimEnd() + '\u00a0')}</h1></div>${notice()}
 <div class="say"><div class="blocks" role="img" aria-label="Pioggia prevista nelle prossime ${p.hours.length} ore">${p.hours.map(h => `<i><u style="height:${h.est.mm >= 0.05 ? Math.max(12, r0(h.est.mm / top * 100)) : 0}%"></u></i>`).join('')}</div>
 <div class="axis"><span>Ora</span>${[4, 8].filter(i => p.hours[i]).map(i => `<span style="left:${i / p.hours.length * 100}%">${p.hours[i].time.slice(11)}</span>`).join('')}</div>
 <p class="trust">${p.trust}${rained}</p>
