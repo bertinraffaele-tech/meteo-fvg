@@ -62,3 +62,12 @@ dialog{width:min(100%,560px);max-width:none;height:100%;max-height:none;margin:0
 #gps{margin:14px 0 6px;width:100%;height:48px;border-radius:12px;background:var(--sun);font-weight:700}
 #results{list-style:none;margin:0;padding:0}#results button{width:100%;min-height:56px;text-align:left;border-bottom:1px solid var(--line);font-size:16px;font-weight:700}#results small{display:block;font-weight:400;font-size:14px;color:var(--mute)}
 .scale{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:8px}.scale i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#88ddee,#0099cc,#005588,#ffee00,#ff8000,#e00000)}
+.say{padding:0 22px}.say:first-child{padding-top:calc(14px + env(safe-area-inset-top))}
+#frase h1{font-size:clamp(38px,12.500vw,56px);line-height:1.04;font-weight:800;letter-spacing:-1.200px;margin:14px 0 22px;text-wrap:pretty}
+.nowt{font-size:17px;margin-top:6px}.nowt b{font-size:24px}#frase .note{color:var(--ink);margin-bottom:16px}
+.blocks{display:flex;gap:4px;height:56px}.blocks i{flex:1;border-radius:6px;overflow:hidden;display:flex;align-items:flex-end;background:color-mix(in srgb,currentColor 16%,transparent)}.blocks u{display:block;width:100%;background:currentColor}
+.axis{position:relative;height:20px;margin-top:5px;font-size:14px;font-weight:600}.axis span{position:absolute;left:0}
+.trust{font-size:16px;font-weight:600;margin:12px 0 14px}#frase ul{list-style:none;margin:0;padding:0}
+#frase li button{width:100%;min-height:46px;display:flex;align-items:center;gap:12px;text-align:left;font-size:17px;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent)}#frase li b:first-child{width:92px}#frase li span{flex:1}
+.classic{width:100%;min-height:50px;margin:14px 0;border-radius:14px;border:2px solid currentColor;font-size:16px;font-weight:700}.cred{font-size:13px;padding-bottom:18px}
+#frase :focus-visible{outline-color:currentColor}

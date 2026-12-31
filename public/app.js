@@ -1,10 +1,10 @@
-import { MODELS, VARS, parse, buildDays, agreement, isNight, localHour, nearestStation } from './forecast.js';
+import { MODELS, VARS, parse, buildDays, agreement, isNight, localHour, nearestStation, phrase, dayWords } from './forecast.js';
 import { collectNear } from './osmer.js';
 import { showRadar, hideRadar, moveRadar } from './radar.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const S = { place: store.get('place') ?? { name: 'Udine', lat: 46.0693, lon: 13.2372 }, fc: null, at: 0, days: [], date: null, time: null, osmer: null, err: '', view: 'oggi' };
+const S = { place: store.get('place') ?? { name: 'Udine', lat: 46.0693, lon: 13.2372 }, fc: null, at: 0, days: [], date: null, time: null, osmer: null, err: '', view: 'frase' };
 
 const P = {
   sun: 'M16 10a6 6 0 1 0 .01 0ZM16 3v2M16 27v2M3 16h2M27 16h2M6.8 6.8l1.4 1.4M23.8 23.8l1.4 1.4M25.2 6.8l-1.4 1.4M8.2 23.8l-1.4 1.4', small: 'M11 7a4.5 4.5 0 1 0 .01 0ZM11 2v1M2 11.5h1M4.6 5l.8.8M17.4 5l-.8.8',
@@ -79,8 +79,25 @@ function drawModelli() {
   $('modelli').innerHTML = `<header class="mhead"><h1>${['', 'Un solo modello', 'Due modelli, una stima', 'Tre modelli, una stima'][d.models.length]}</h1><p><b>${esc(S.place.name)}, ${esc(dayLong(d.date))}. ${a.title}.</b> ${a.text}</p></header>${notice()}${daysBar(true)}
 <div class="scroll" tabindex="0" aria-label="Previsioni orarie"><table><thead><tr><th scope="col">Ora</th><th scope="col" class="e">Stima</th>${d.models.map(m => `<th scope="col">${m.name}</th>`).join('')}</tr></thead><tbody>${d.hours.map((h, i) => `<tr><th scope="row">${d.isToday && !i ? 'Ora' : h.time.slice(11)}</th>${cell(h.est, h.time, 1)}${h.cells.map(c => cell(c, h.time)).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
-function draw() { drawOggi(); drawModelli(); }
-function go(v) { S.view = v; for (const x of ['oggi', 'radar', 'modelli']) $(x).hidden = x !== v; document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === v)); v === 'radar' ? showRadar(S.place) : hideRadar(); }
+const PIN = '<svg class="pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+const station = () => nearestStation(S.osmer?.stazioni.filter(x => Math.abs(Date.now() - Date.parse(x.ora)) < 2.5 * 36e5), S.place.lat, S.place.lon, S.fc?.elevation);
+const TINT = { s: ['#ffc527', '#10243e'], v: ['#8fd0f7', '#10243e'], c: ['#b9cbd9', '#10243e'], f: ['#d8dad6', '#10243e'], r: ['#1c449c', '#ffffff'], n: ['#e4eff8', '#10243e'], t: ['#43306f', '#ffffff'] };
+function drawFrase() {
+  const el = $('frase'), p = phrase(S.days), head = `<button class="place" data-act="places">${PIN}${esc(S.place.name)}</button>`, scr = el.scrollTop;
+  if (!p) { el.style.background = TINT.v[0]; el.style.color = TINT.v[1]; el.innerHTML = `<div class="say">${head}</div>${notice() || '<div class="say" role="status">Carico le previsioni…</div>'}`; return; }
+  const dry = 'svcf'.includes(p.kind), [bg, ink] = dry && night(p.hours[0].time) ? ['#14284d', '#ffffff'] : TINT[p.kind], st = station(), t = st ? st.t : p.hours[0].est.temp, top = Math.max(2, ...p.hours.map(h => h.est.mm));
+  const rained = st?.mm > 0 && !'rnt'.includes(p.hours[0].est.kind) ? ` Nell’ultima ora però ha piovuto: ${mmText(st.mm)}.` : '';
+  el.style.background = bg; el.style.color = ink;
+  el.innerHTML = `<div class="say">${head}<p class="nowt"><b>${r0(t)}°</b> ${st ? `misurati alle ${clock(st.ora)}` : 'adesso'}</p><h1>${`${p.text} ${p.temp}`.replace(/(alle|dalle) (?=\d)|(?<=\d) (?=grad)/g, m => m.trimEnd() + '\u00a0')}</h1></div>${notice()}
+<div class="say"><div class="blocks" role="img" aria-label="Pioggia prevista nelle prossime ${p.hours.length} ore">${p.hours.map(h => `<i><u style="height:${h.est.mm >= 0.05 ? Math.max(12, r0(h.est.mm / top * 100)) : 0}%"></u></i>`).join('')}</div>
+<div class="axis"><span>Ora</span>${[4, 8].filter(i => p.hours[i]).map(i => `<span style="left:${i / p.hours.length * 100}%">${p.hours[i].time.slice(11)}</span>`).join('')}</div>
+<p class="trust">${p.trust}${rained}</p>
+<ul>${S.days.slice(1).map((d, i) => `<li><button data-day="${d.date}" data-open="1"><b>${i ? cap(fmt(d.date, { weekday: 'long' })) : 'Domani'}</b><span>${dayWords(d)}</span><b>${r0(d.max)}°</b></button></li>`).join('')}</ul>
+<button class="classic" data-day="${S.days[0].date}" data-open="1">Vedi ora per ora</button><p class="cred">Stima da modelli tramite <a href="https://open-meteo.com/">Open-Meteo</a>. Misure <a href="https://www.meteo.fvg.it/">ARPA FVG</a>. Per le allerte segui la Protezione Civile.</p></div>`;
+  el.scrollTop = scr;
+}
+function draw() { drawFrase(); drawOggi(); drawModelli(); }
+function go(v) { S.view = v; for (const x of ['frase', 'oggi', 'radar', 'modelli']) $(x).hidden = x !== v; document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === v)); v === 'radar' ? showRadar(S.place) : hideRadar(); }
 
 const key = p => `fc:${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
 function use(raw, at) {
@@ -114,8 +131,8 @@ async function loadOsmer() {
     let o;
     if (ANDROID) { S.osmer ??= store.get('osmer'); o = await collectNear(p.lat, p.lon); store.set('osmer', o); }
     else { const r = await fetch('data/osmer.json', { cache: 'no-cache' }); if (!r.ok) return; o = await r.json(); }
-    if (p === S.place) { S.osmer = o; drawOggi(); }
-  } catch { drawOggi(); }
+    if (p === S.place) { S.osmer = o; draw(); }
+  } catch { draw(); }
 }
 
 const dlg = $('places'), msg = t => { $('p-msg').textContent = t; };
@@ -138,7 +155,7 @@ $('gps').onclick = () => { msg('Cerco la posizione…'); navigator.geolocation ?
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const { go: v, day: d, hour, act } = b.dataset;
   if (v) go(v);
-  else if (d) { S.date = d; const x = day(); S.time = (x.hours.find(h => h.time.endsWith('12:00') && !x.isToday) ?? x.hours[0]).time; draw(); const s = document.querySelector('.strip'); if (s) s.scrollLeft = Math.max(0, x.hours.findIndex(h => h.time === S.time) * 56 - 112); }
+  else if (d) { S.date = d; const x = day(); S.time = (x.hours.find(h => h.time.endsWith('12:00') && !x.isToday) ?? x.hours[0]).time; draw(); const s = document.querySelector('.strip'); if (s) { if (b.dataset.open) go('oggi'); s.scrollLeft = Math.max(0, x.hours.findIndex(h => h.time === S.time) * 56 - 112); } if (b.dataset.open) $('oggi').scrollTop = 0; }
   else if (hour) { S.time = hour; drawOggi(); }
   else if (act === 'retry') load(true);
   else if (act === 'places') { $('q').value = ''; msg(''); list(store.get('recent') ?? []); dlg.showModal(); }

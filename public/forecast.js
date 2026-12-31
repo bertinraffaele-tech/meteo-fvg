@@ -115,3 +115,41 @@ export function nearestStation(list, lat, lon, elevation, maxKm = 12) {
   }
   return best;
 }
+
+// --- Previsione a parole ---
+const WETK = 'rnt', isWet = h => WETK.includes(h.est.kind), hh = t => +t.slice(11, 13);
+const orario = (t, today, pre) => {
+  const h = hh(t), P = { a: ['a mezzanotte', 'all’1', 'alle '], da: ['da mezzanotte', 'dall’1', 'dalle '] }[pre];
+  if (h === 0) return P[0];
+  return (h === 1 ? P[1] : P[2] + h) + (t.slice(0, 10) === today ? '' : h < 6 ? ' di notte' : ' di domani');
+};
+export const gradi = x => { const v = Math.round(x) || 0; return `${v} ${Math.abs(v) === 1 ? 'grado' : 'gradi'}`; };
+const plusHour = t => new Date(Date.parse(t + 'Z') + 36e5).toISOString().slice(0, 16);
+
+export function phrase(days, size = 12) {
+  const hs = days.flatMap(d => d.hours).slice(0, size); if (!hs.length) return null;
+  const today = hs[0].time.slice(0, 10), runs = [];
+  hs.forEach((h, i) => { if (!isWet(h)) return; const r = runs.at(-1); if (r && i - r.b <= 2) r.b = i; else runs.push({ a: i, b: i }); }); // un'ora asciutta in mezzo non conta
+  const what = r => {
+    const x = hs.slice(r.a, r.b + 1).filter(isWet), n = k => x.filter(h => h.est.kind === k).length, k = n('t') ? 't' : n('n') * 2 > x.length ? 'n' : 'r', strong = Math.max(...x.map(h => h.est.mm)) >= 4;
+    return { k, now: { t: 'Temporali', n: 'Nevica', r: strong ? 'Piove forte' : 'Piove' }[k], noun: { t: 'temporali', n: 'neve', r: strong ? 'pioggia forte' : 'pioggia' }[k] };
+  };
+  const end = r => orario(plusHour(hs[r.b].time), today, 'a'), start = r => orario(hs[r.a].time, today, 'da'), open = r => r.b === hs.length - 1, [r, r2] = runs;
+  let text, kind;
+  if (!r) {
+    const c = {}; hs.forEach(h => { c[h.est.kind] = (c[h.est.kind] ?? 0) + 1; }); kind = Object.entries(c).sort((a, b) => b[1] - a[1])[0][0];
+    text = { s: 'Sereno, niente pioggia.', v: 'Qualche nuvola, niente pioggia.', c: 'Nuvoloso ma asciutto.', f: 'Nebbia, niente pioggia.' }[kind];
+  } else if (r.a === 0) {
+    const w = what(r); kind = w.k;
+    text = open(r) ? `${w.now} almeno fino ${end(r)}.` : r2 ? `${w.now} fino ${end(r)}, poi di nuovo ${what(r2).noun} ${start(r2)}.` : `${w.now} fino ${end(r)}, poi asciutto.`;
+  } else {
+    const w = what(r); kind = r.a <= 3 ? w.k : hs[0].est.kind;
+    text = open(r) || r2 ? `Asciutto fino ${orario(hs[r.a].time, today, 'a')}, poi ${w.noun}.` : `Asciutto, con ${w.noun} ${start(r)} ${end(r)}.`;
+  }
+  const h0 = hh(hs[0].time), all = days.flatMap(d => d.hours), later = h0 < 18 ? all.find(h => hh(h.time) === 21) : all.find((h, i) => i > 0 && hh(h.time) === 7);
+  const temp = later ? `${gradi(later.est.temp).replace(/^./, c => c.toUpperCase())} ${h0 < 18 ? 'stasera' : h0 < 7 ? 'stamattina' : 'domattina'}.` : '';
+  const wet = hs.filter(h => h.est.wet), split = wet.filter(h => h.est.wet < h.est.of).length;
+  const trust = hs[0].est.of < 2 ? '' : !wet.length ? 'Nessun modello prevede pioggia nelle prossime ore.' : split * 2 > wet.length ? 'Sulla pioggia i modelli sono divisi: può cambiare.' : 'I modelli sono quasi tutti d’accordo.';
+  return { text, temp, trust, kind, hours: hs };
+}
+export const dayWords = d => d.kind === 'r' && d.mm >= 15 ? 'molta pioggia' : { s: 'sereno', v: 'poco nuvoloso', c: d.mm >= 1 ? 'nuvoloso, qualche goccia' : 'nuvoloso', f: 'nebbia', r: 'pioggia', n: 'neve', t: 'temporali' }[d.kind];

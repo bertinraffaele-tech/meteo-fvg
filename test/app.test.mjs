@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, buildDays, combine, kindOf, isNight, nearestStation, agreement } from '../public/forecast.js';
+import { parse, buildDays, combine, kindOf, isNight, nearestStation, agreement, phrase, gradi } from '../public/forecast.js';
 import { parseBulletin, parseStation } from '../public/osmer.js';
 import { fixture } from './fixture.mjs';
 const now = Date.parse('2026-12-31T13:20Z'), days = buildDays(parse(fixture()), now), names = d => d.models.map(m => m.name).join();
@@ -23,3 +23,18 @@ test('bollettino OSMER', () => {
   assert.deepEqual(b.giorni, [{ data: '2026-12-31', testo: 'Giovedì pioggia', attendibilita: 70 }]); assert.equal(b.emesso, '2026-12-30T13:02Z');
 });
 test('stazione OSMER', () => { const s = parseStation('<data><meteo_data><observation_time>31/12/2026 12.00 UTC</observation_time><rr um="mm">3.2</rr><t180 um="C">9.7</t180></meteo_data></data>', { id: 'UDI' }); assert.equal(s.t, 9.7); assert.equal(s.ora, '2026-12-31T12:00Z'); assert.equal(s.hum, null); });
+const seq = (start, kinds, wet = 3) => { const t0 = Date.parse(start + ':00Z'); return [{ hours: [...kinds].map((k, i) => ({ time: new Date(t0 + i * 36e5).toISOString().slice(0, 16), est: { kind: k, mm: 'rnt'.includes(k) ? 1 : 0, temp: 7, wet: 'rnt'.includes(k) ? wet : 0, of: 3 } })) }]; };
+test('frasi', () => {
+  const f = (s, k) => phrase(seq(s, k)).text;
+  assert.equal(f('2026-12-31T14:00', 'rrrrcccccccc'), 'Piove fino alle 18, poi asciutto.');
+  assert.equal(f('2026-12-31T14:00', 'ccccrrrccccc'), 'Asciutto, con pioggia dalle 18 alle 21.');
+  assert.equal(f('2026-12-31T14:00', 'ccccccccrrrr'), 'Asciutto fino alle 22, poi pioggia.');
+  assert.equal(f('2026-12-31T14:00', 'rrrrrrrrrrrr'), 'Piove almeno fino alle 2 di notte.');
+  assert.equal(f('2026-12-31T20:00', 'nnnncccccccc'), 'Nevica fino a mezzanotte, poi asciutto.');
+  assert.equal(f('2026-12-31T20:00', 'rrrrrccccccc'), 'Piove fino all’1 di notte, poi asciutto.');
+  assert.equal(f('2026-12-31T14:00', 'rrcccrrccccc'), 'Piove fino alle 16, poi di nuovo pioggia dalle 19.');
+  assert.equal(f('2026-12-31T14:00', 'rrcrrccccccc'), 'Piove fino alle 19, poi asciutto.');
+  assert.equal(f('2026-12-31T14:00', 'ssssssssssss'), 'Sereno, niente pioggia.');
+  assert.equal(phrase([]), null); assert.equal(gradi(-1), '-1 grado'); assert.equal(gradi(-0.2), '0 gradi');
+  assert.match(phrase(seq('2026-12-31T14:00', 'rrrrcccccccc', 2)).trust, /divisi/);
+});
