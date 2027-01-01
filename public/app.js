@@ -4,7 +4,7 @@ import { showRadar, hideRadar, moveRadar, onLocate } from './radar.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const S = { place: store.get('place') ?? { name: 'Udine', lat: 46.0693, lon: 13.2372 }, fc: null, at: 0, days: [], date: null, time: null, osmer: null, err: '', view: 'frase' };
+const S = { place: store.get('mia') ?? store.get('place') ?? { name: 'Udine', lat: 46.0693, lon: 13.2372 }, fc: null, at: 0, days: [], date: null, time: null, osmer: null, err: '', view: 'frase' };
 
 const P = {
   sun: 'M16 10a6 6 0 1 0 .01 0ZM16 3v2M16 27v2M3 16h2M27 16h2M6.8 6.8l1.4 1.4M23.8 23.8l1.4 1.4M25.2 6.8l-1.4 1.4M8.2 23.8l-1.4 1.4', small: 'M11 7a4.5 4.5 0 1 0 .01 0ZM11 2v1M2 11.5h1M4.6 5l.8.8M17.4 5l-.8.8',
@@ -111,7 +111,7 @@ async function load(force) {
     if (!r.ok) throw Object.assign(new Error(), { status: r.status });
     const raw = await r.json(); if (my !== ticket) return;
     use(raw, Date.now());
-    try { for (const k of Object.keys(localStorage)) if (k.startsWith('fc:') && k !== key(p)) localStorage.removeItem(k); } catch {}
+    try { const m = store.get('mia'); for (const k of Object.keys(localStorage)) if (k.startsWith('fc:') && k !== key(p) && !(m && k === key(m))) localStorage.removeItem(k); } catch {}
     store.set(key(p), { raw, at: S.at });
   } catch (e) {
     if (my !== ticket) return;
@@ -131,7 +131,7 @@ async function loadOsmer() {
 }
 
 const dlg = $('places'), msg = t => { $('p-msg').textContent = t; };
-function pick(p) { S.place = { name: p.name, lat: p.lat, lon: p.lon, gps: p.gps }; store.set('place', S.place); store.set('recent', [p, ...(store.get('recent') ?? []).filter(x => x.name !== p.name)].slice(0, 6)); Object.assign(S, { fc: null, days: [], at: 0, date: null, time: null }); dlg.close(); moveRadar(S.place); load(); if (ANDROID) loadOsmer(); }
+function pick(p) { S.place = { name: p.name, lat: p.lat, lon: p.lon, gps: p.gps }; store.set('place', S.place); if (p.gps) store.set('mia', S.place); store.set('recent', [p, ...(store.get('recent') ?? []).filter(x => x.name !== p.name)].slice(0, 6)); Object.assign(S, { fc: null, days: [], at: 0, date: null, time: null }); dlg.close(); moveRadar(S.place); load(); if (ANDROID) loadOsmer(); }
 function list(a) { $('results').innerHTML = a.map((p, i) => `<li><button data-i="${i}">${esc(p.name)}<small>${esc(p.sub ?? '')}</small></button></li>`).join(''); $('results').onclick = e => { const b = e.target.closest('button'); if (b) pick(a[+b.dataset.i]); }; }
 let timer, seq = 0, own = null;
 // Al servizio di ricerca mancano alcuni comuni (per esempio Castelnovo del Friuli): si guarda anche nell'elenco della mappa.
@@ -158,10 +158,12 @@ $('q').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); }
 $('search').onsubmit = e => { e.preventDefault(); clearTimeout(timer); search(); };
 $('close').onclick = () => dlg.close();
 const here = p => ({ name: 'La mia posizione', gps: true, lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) });
-// Con "La mia posizione" l'app segue il telefono: se ci si è spostati di oltre 1,5 km si aggiorna.
-function follow() {
-  const s = S.place; if (!(s.gps || s.name === 'La mia posizione') || !navigator.geolocation) return;
-  navigator.geolocation.getCurrentPosition(p => { const n = here(p); if (s === S.place && !dlg.open && Math.hypot((n.lat - s.lat) * 111, (n.lon - s.lon) * 111 * Math.cos(n.lat * Math.PI / 180)) > 1.5) pick(n); }, () => {}, { timeout: 12000, maximumAge: 3e5 });
+// All'apertura l'app usa sempre la posizione del telefono; poi, finché si resta su "La mia posizione", la segue (oltre 1,5 km si aggiorna).
+function follow(opening) {
+  const s = S.place, mine = s.gps || s.name === 'La mia posizione'; if (!(mine || opening) || !navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(p => { const n = here(p); if (s === S.place && !dlg.open && (!mine || Math.hypot((n.lat - s.lat) * 111, (n.lon - s.lon) * 111 * Math.cos(n.lat * Math.PI / 180)) > 1.5)) pick(n); }, e => {
+    const last = store.get('place'); if (opening && e.code === 1 && s === S.place && !dlg.open && last && !last.gps && last.name !== s.name) pick(last); // permesso negato: si torna all'ultimo posto scelto
+  }, { timeout: 12000, maximumAge: 3e5 });
 }
 onLocate(() => { $('places').showModal(); $('q').value = ''; list(store.get('recent') ?? []); $('gps').click(); }); // stesso percorso del tasto "Usa la mia posizione", messaggi compresi
 $('gps').onclick = () => { msg('Cerco la posizione…'); navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => { msg(''); pick(here(p)); }, () => msg('Posizione non disponibile. Controlla il permesso del browser.'), { timeout: 12000, maximumAge: 6e5 }) : msg('Questo browser non fornisce la posizione.'); };
@@ -173,7 +175,8 @@ document.addEventListener('click', e => {
   else if (act === 'retry') load(true);
   else if (act === 'places') { $('q').value = ''; msg(''); list(store.get('recent') ?? []); dlg.showModal(); }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadOsmer(); follow(); if (S.view === 'radar') showRadar(S.place); } });
+let left = 0; // dopo mezz'ora in secondo piano il ritorno vale come una nuova apertura
+document.addEventListener('visibilitychange', () => { if (document.hidden) left = Date.now(); else { load(); loadOsmer(); follow(left && Date.now() - left > 18e5); if (S.view === 'radar') showRadar(S.place); } });
 setInterval(() => { if (!document.hidden && S.fc && S.days[0]?.hours[0].time !== localHour(S.fc.offset)) load(); if (!document.hidden && S.view === 'radar') { showRadar(S.place); follow(); } }, 6e4);
-load(); loadOsmer(); follow();
+load(); loadOsmer(); follow(true);
 if (!ANDROID && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
