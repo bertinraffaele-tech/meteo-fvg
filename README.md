@@ -1,4 +1,4 @@
-# Tarocco Meteo
+# Mandi Meteo
 
 App meteo da installare sul telefono: previsioni ora per ora con una sola stima ricavata da tre modelli, bollettino e stazioni OSMER, radar della pioggia e nuvole.
 
