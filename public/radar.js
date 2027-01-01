@@ -21,14 +21,14 @@ async function arrival() {
 }
 
 async function create(p) {
-  map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 6, maxZoom: 10, maxBounds: BOX.pad(0.2), zoomSnap: 0.25 }).setView([46.08, 13.1], 8);
+  map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 7.25, maxZoom: 10, maxBounds: BOX, maxBoundsViscosity: 1, zoomSnap: 0.25 }).setView([46.08, 13.1], 8);
   map.createPane('terra').style.zIndex = 200; map.createPane('nuvole').style.zIndex = 300; map.createPane('pioggia').style.zIndex = 350; map.createPane('linee').style.zIndex = 420; map.getPane('linee').style.pointerEvents = 'none';
   map.fitBounds([[45.55, 12.3], [46.68, 13.95]]);
   me = L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 3, fillColor: '#1650e0', fillOpacity: 1, interactive: false }).addTo(map);
-  for (const [n, a, o] of CITIES) L.circleMarker([a, o], { radius: 3, weight: 1, color: '#fff', fillColor: '#10243e', fillOpacity: 1, interactive: false }).addTo(map).bindTooltip(n, { permanent: true, direction: n === 'Trieste' ? 'left' : 'right', className: 'city', offset: [n === 'Trieste' ? -4 : 4, 0] });
+  for (const [n, a, o] of CITIES) L.circleMarker([a, o], { radius: 3, weight: 1, color: '#10243e', fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(map).bindTooltip(n, { permanent: true, direction: n === 'Trieste' ? 'left' : 'right', className: 'city', offset: [n === 'Trieste' ? -4 : 4, 0] });
+  L.imageOverlay('data/satellite.webp', BOX, { pane: 'terra', interactive: false }).addTo(map);
   const g = await (await fetch('data/confini.json')).json();
-  L.geoJSON(g, { pane: 'terra', interactive: false, style: f => ({ stroke: false, fillColor: f.properties.n === 'FVG' ? '#fbfaf5' : '#e9e6dc', fillOpacity: 1 }) }).addTo(map);
-  L.geoJSON(g, { pane: 'linee', interactive: false, style: f => ({ fill: false, color: f.properties.n === 'FVG' ? '#10243e' : '#8f8b7c', weight: f.properties.n === 'FVG' ? 1.8 : 0.8 }) }).addTo(map);
+  L.geoJSON(g, { pane: 'linee', interactive: false, style: f => ({ fill: false, color: '#fff', opacity: f.properties.n === 'FVG' ? 0.95 : 0.4, weight: f.properties.n === 'FVG' ? 2 : 0.8 }) }).addTo(map);
 }
 // L'infrarosso è in scala di grigi (chiaro = nube alta e fredda): il grigio diventa trasparenza.
 async function cloudImage(t) {
@@ -37,7 +37,7 @@ async function cloudImage(t) {
   if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) throw new Error('satellite');
   const bmp = await createImageBitmap(await r.blob()), c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d', { willReadFrequently: true });
   x.drawImage(bmp, 0, 0); const d = x.getImageData(0, 0, w, h), q = d.data;
-  for (let i = 0; i < q.length; i += 4) { const v = Math.min(1, Math.max(0, (q[i] - 85) / 130)); q[i] = 84; q[i + 1] = 98; q[i + 2] = 118; q[i + 3] = v * 200; }
+  for (let i = 0; i < q.length; i += 4) { const v = Math.min(1, Math.max(0, (q[i] - 85) / 130)); q[i] = 240; q[i + 1] = 245; q[i + 2] = 250; q[i + 3] = v * 215; }
   x.putImageData(d, 0, 0); return c.toDataURL();
 }
 const cloudTime = f => Math.floor(Math.min(f.time, loadedAt - 30 * 6e4) / 6e5) * 6e5;
@@ -45,9 +45,20 @@ function needCloud(f) {
   const t = cloudTime(f); if (clouds.has(t)) return; clouds.set(t, null);
   cloudImage(t).then(u => { if (!map) return; clouds.set(t, L.imageOverlay(u, BOX, { pane: 'nuvole', opacity: 0, interactive: false }).addTo(map)); show(cur); }).catch(() => { clouds.set(t, 'err'); show(cur); });
 }
+// Tessere radar senza il velo semitrasparente (echi deboli che di solito non arrivano a terra)
+const Rain = L.GridLayer.extend({ createTile(c, done) {
+  const k = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }), g = k.getContext('2d', { willReadFrequently: true }), z = c.z - 1, n = 2 ** z;
+  (async () => {
+    const r = await fetch(`${this.options.base}/512/${z}/${((c.x % n) + n) % n}/${c.y}/2/1_1.png`); if (!r.ok) throw new Error('radar');
+    g.drawImage(await createImageBitmap(await r.blob()), 0, 0); const d = g.getImageData(0, 0, 512, 512), q = d.data;
+    for (let i = 3; i < q.length; i += 4) if (q[i] < 250) q[i] = 0;
+    g.putImageData(d, 0, 0);
+  })().then(() => done(null, k), e => done(e, k));
+  return k;
+} });
 function show(i) {
   if (!frames.length) return; cur = i; const f = frames[i], ct = cloudTime(f);
-  if (!f.layer) f.layer = L.tileLayer(`${f.host}${f.path}/512/{z}/{x}/{y}/2/1_1.png`, { pane: 'pioggia', tileSize: 512, zoomOffset: -1, minNativeZoom: 6, maxNativeZoom: 8, opacity: 0, updateWhenZooming: false }).addTo(map);
+  if (!f.layer) f.layer = new Rain({ base: f.host + f.path, pane: 'pioggia', tileSize: 512, minNativeZoom: 6, maxNativeZoom: 8, opacity: 0, updateWhenZooming: false }).addTo(map);
   frames.forEach((x, j) => x.layer?.setOpacity(j === i && rain ? 0.8 : 0));
   if (cloud) needCloud(f);
   for (const [t, l] of clouds) if (l && l !== 'err') l.setOpacity(cloud && t === ct ? 1 : 0);

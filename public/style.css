@@ -37,10 +37,10 @@ nav svg,.pin{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2
 a{color:inherit}
 .src{font-size:13px;color:var(--mute);padding:14px 20px}.osmer .src{padding:0;color:inherit}
 #radar:not([hidden]){display:flex;flex-direction:column;position:relative;overflow:hidden}
-#map{flex:1;min-height:0;background:#a9d3ea;font:inherit;z-index:0}
-.leaflet-tooltip.city{background:none;border:0;box-shadow:none;padding:0;font:700 13px Figtree,sans-serif;color:var(--ink);text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}.leaflet-tooltip.city::before{display:none}
+#map{flex:1;min-height:0;background:#0d1d33;font:inherit;z-index:0}
+.leaflet-tooltip.city{background:none;border:0;box-shadow:none;padding:0;font:700 13px Figtree,sans-serif;color:#fff;text-shadow:0 0 3px #10243e,0 0 3px #10243e,0 0 4px #10243e,0 1px 2px #10243e}.leaflet-tooltip.city::before{display:none}
 .leaflet-image-layer.cloud{mix-blend-mode:normal}
-.rhead{position:absolute;top:calc(16px + env(safe-area-inset-top));left:16px;right:16px;display:flex;gap:8px;align-items:center;pointer-events:none}.rhead h1{font-size:26px;font-weight:800;margin-right:auto;text-shadow:0 0 6px #fff}
+.rhead{position:absolute;top:calc(16px + env(safe-area-inset-top));left:16px;right:16px;display:flex;gap:8px;align-items:center;pointer-events:none}.rhead h1{font-size:26px;font-weight:800;margin-right:auto;color:#fff;text-shadow:0 0 6px #10243e,0 0 3px #10243e}
 .rhead button{pointer-events:auto;height:44px;padding:0 16px;border-radius:22px;font-weight:700;background:#fff}.rhead [aria-pressed=true]{background:var(--ink);color:#fff}
 .player{flex:none;background:var(--ink);color:#fff;padding:8px 20px 10px}.prow{display:flex;align-items:center;gap:12px;border-top:1px solid #ffffff2e;margin-top:12px;padding-top:8px}.aplace{display:flex;align-items:center;gap:6px;min-height:36px;font-weight:700;max-width:100%;text-align:left}.arrivo h2{font-size:25px;line-height:1.1;font-weight:800;letter-spacing:-.3px}.arrivo p{font-size:16px;margin-top:5px;min-height:22px}
 #play{flex:none;width:46px;height:46px;border-radius:23px;background:var(--sun);color:var(--ink);display:grid;place-items:center}#play svg{width:22px;height:22px;fill:currentColor}
