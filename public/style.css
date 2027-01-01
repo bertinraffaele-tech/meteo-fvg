@@ -61,9 +61,6 @@ dialog{width:min(100%,560px);max-width:none;height:100%;max-height:none;margin:0
 #frase li button{width:100%;min-height:46px;display:flex;align-items:center;gap:12px;text-align:left;font-size:17px;border-top:1px solid color-mix(in srgb,currentColor 25%,transparent)}#frase li b:first-child{width:92px}#frase li span{flex:1}
 .classic{width:100%;min-height:50px;margin:14px 0;border-radius:14px;border:2px solid currentColor;font-size:16px;font-weight:700}.cred{font-size:13px;padding-bottom:18px}
 #frase :focus-visible{outline-color:currentColor}
-.scena{display:block;width:100%;height:auto}
-#intro{position:fixed;inset:0;z-index:10;width:100%;background:#1c449c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;transition:opacity .3s}#intro.via{opacity:0;pointer-events:none}
-#intro-scena{display:block;width:min(100%,560px,95vh);aspect-ratio:390/318}#intro strong{font-size:clamp(38px,12.500vw,60px);line-height:1;font-weight:800;letter-spacing:-1.200px}
 .cade{transform:translateY(var(--y));animation:cade 6s linear infinite}@keyframes cade{from{transform:translateY(-10px)}to{transform:translateY(300px)}}
 .versa{stroke-dasharray:14 3;animation:versa .5s linear infinite}@keyframes versa{to{stroke-dashoffset:-17}}
 @media(prefers-reduced-motion:reduce){.cade,.versa{animation:none}}

@@ -1,22 +1,26 @@
-// Radar RainViewer (pioggia) e satellite EUMETSAT (nuvole) sulla stessa linea del tempo.
-import { readGrids, covered, forecast, words } from './arrivo.js';
+// Radar della Protezione Civile e RainViewer (pioggia) e satellite EUMETSAT (nuvole) sulla stessa linea del tempo.
+import { readGrids, readDpc, covered, forecast, words } from './arrivo.js';
+import { dpcTile, dpcLast, dpcColors, nearItaly } from './dpc.js';
 const $ = id => document.getElementById(id), L = window.L, PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8Z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6ZM14 4h4v16h-4Z"/></svg>';
 const BOX = L.latLngBounds([44.4, 10.2], [47.6, 16.4]), HR = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-let map, me, frames = [], cur = 0, timer = null, rain = true, cloud = true, loadedAt = 0, busy = false; const clouds = new Map();
+let map, me, frames = [], cur = 0, timer = null, rain = true, cloud = true, checkedAt = 0, busy = false, dpc = 0, rv = [], italy = null, sat = null; const clouds = new Map();
 
 // Arrivo della pioggia nella località scelta
 let place, grids = null, asked = '';
 async function arrival() {
-  const p = place, list = frames.slice(-4); if (!p || !list.length) return;
-  const id = [p.lat, p.lon, list.at(-1).path].join(), say = (a, b) => { $('a-title').textContent = a; $('a-text').textContent = b; }; $('a-place').textContent = p.name;
-  const late = (Date.now() - list.at(-1).time) / 6e4; if (late > 30) return say('Radar in ritardo', `L’ultima immagine è delle ${HR(list.at(-1).time)}: troppo vecchia per dire quando piove.`);
+  const p = place; if (!p || !frames.length) return;
+  const id = [p.lat, p.lon, dpc, rv.at(-1)?.path].join(), say = (a, b) => { $('a-title').textContent = a; $('a-text').textContent = b; }; $('a-place').textContent = p.name;
   if (grids?.id !== id) {
     if (asked === id) return; asked = id; grids = null; say('Guardo il radar…', '');
-    try { const [ok, g] = await Promise.all([covered(list[0].host, p.lat, p.lon).catch(() => true), readGrids(list, p.lat, p.lon)]); if (asked !== id) return; grids = { id, ok, ...g }; }
-    catch { if (asked === id) { asked = ''; say('Stima non disponibile', 'Non riesco a leggere il radar. Riprovo tra poco.'); } return; }
+    try {
+      let g = dpc && nearItaly(p) ? await readDpc([30, 25, 20, 15, 10, 5, 0].map(m => dpc - m * 6e4), p.lat, p.lon).catch(() => null) : null;
+      if (!g) { const list = rv.slice(-4); if (!list.length) throw new Error('radar'); const [ok, q] = await Promise.all([covered(list[0].host, p.lat, p.lon).catch(() => true), readGrids(list, p.lat, p.lon)]); g = { ok, ...q }; }
+      if (asked !== id) return; grids = { ok: true, ...g, id };
+    } catch { if (asked === id) { asked = ''; say('Stima non disponibile', 'Non riesco a leggere il radar. Riprovo tra poco.'); } return; }
   }
   if (!grids.ok) return say('Radar non disponibile qui', 'Questa località è fuori dalla zona coperta.');
-  const w = words(forecast(grids.frames, grids.N, grids.cellKm), t => HR(Math.round((Date.now() + t * 6e4) / 3e5) * 3e5)); say(w.title, w.text);
+  const end = grids.frames.at(-1).time; if (Date.now() - end > 40 * 6e4) return say('Radar in ritardo', `L’ultima immagine è delle ${HR(end)}: troppo vecchia per dire quando piove.`);
+  const w = words(forecast(grids.frames, grids.N, grids.cellKm, Date.now(), grids.mask), t => HR(Math.round((Date.now() + t * 6e4) / 3e5) * 3e5)); say(w.title, w.text);
 }
 
 // Nomi dei paesi: più si ingrandisce più ne compaiono, senza sovrapporsi. Righe: [nome, lat, lon, zoom minimo], in ordine di importanza.
@@ -106,7 +110,7 @@ const Cloud = L.GridLayer.extend({ createTile(c, done) {
   if (Math.hypot(m.lat, m.lng) > 85) { setTimeout(() => done(null, k)); return k; }
   (async () => {
     const sun = sunHeight(t, m.lat, m.lng), n = 128, e = s / n * 2; // un bordo di 2 punti evita le cuciture fra i riquadri quando la maschera si ammorbidisce
-    const [mask, det] = await Promise.all([wms('msg_fes:clm', Math.floor(t / Q) * Q, x0 - e, y1 - s - e, x0 + s + e, y1 + e, n + 4), wms(sun > 0.1 ? 'mtg_fd:rgb_cloudtype' : 'mtg_fd:ir105_hrfi', t, x0, y1 - s, x0 + s, y1, 512)]);
+    const [mask, det] = await Promise.all([wms('msg_fes:clm', Math.min(Math.round(t / Q) * Q, sat?.mask ?? Infinity), x0 - e, y1 - s - e, x0 + s + e, y1 + e, n + 4), wms(sun > 0.1 ? 'mtg_fd:rgb_cloudtype' : 'mtg_fd:ir105_hrfi', t, x0, y1 - s, x0 + s, y1, 512)]);
     const p = mask.d.data; const w = n + 4, on = new Uint8Array(w * w);
     for (let i = 0; i < on.length; i++) { const o = i * 4; on[i] = p[o + 3] && p[o] > 200 && p[o + 1] > 200 && p[o + 2] > 200 ? 1 : 0; }
     for (let y = 1; y < w - 1; y++) for (let x = 1; x < w - 1; x++) { // media con i punti vicini: bordi morbidi invece dei quadretti
@@ -120,28 +124,46 @@ const Cloud = L.GridLayer.extend({ createTile(c, done) {
   })().then(() => done(null, k), e => done(e, k));
   return k;
 } });
-const cloudTime = f => Math.floor(Math.min(f.time, loadedAt - 30 * 6e4) / 6e5) * 6e5;
+// Il satellite dice da sé qual è l'ultima immagine pronta; se non risponde si resta prudenti con 30 minuti.
+async function satTimes() {
+  const last = async l => { const r = await fetch(`https://view.eumetsat.int/geoserver/${l}/wms?service=WMS&version=1.3.0&request=GetCapabilities`, { cache: 'no-cache', signal: AbortSignal.timeout(6000) }), t = Date.parse((await r.text()).match(/name="time" default="([^"]+)"/)?.[1]); if (!(t > 0)) throw 0; return t; };
+  try { const [mask, a, b] = await Promise.all(['msg_fes/clm', 'mtg_fd/rgb_cloudtype', 'mtg_fd/ir105_hrfi'].map(last)); return { mask, last: Math.min(a, b, mask + 9e5) }; }
+  catch { const t = Date.now() - 30 * 6e4; return { mask: Math.floor(t / Q) * Q, last: t }; }
+}
+const cloudTime = f => Math.floor(Math.min(f.time, sat.last) / 6e5) * 6e5;
 function needCloud(f) {
   const t = cloudTime(f); if (clouds.has(t)) return;
   const l = new Cloud({ time: t, pane: 'nuvole', tileSize: 512, minNativeZoom: 3, maxNativeZoom: 7, opacity: 0, updateWhenZooming: false }); l.stato = 'carico'; clouds.set(t, l);
   l.on('load', () => { if (l.stato === 'carico') l.stato = 'ok'; show(cur); }).on('tileerror', () => { l.stato = 'err'; }).on('loading', () => { l.stato = 'carico'; }); l.addTo(map);
 }
-// Tessere radar senza il velo semitrasparente (echi deboli che di solito non arrivano a terra)
+// Riquadri di pioggia: dentro la zona italiana la Protezione Civile, fuori RainViewer senza il velo semitrasparente (echi deboli che di solito non arrivano a terra).
+const bitmap = async u => { const r = await fetch(u); if (!r.ok) throw new Error('radar'); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' }); };
+const canvas = () => { const k = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }); return [k, k.getContext('2d', { willReadFrequently: true })]; };
 const Rain = L.GridLayer.extend({ createTile(c, done) {
-  const k = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }), g = k.getContext('2d', { willReadFrequently: true }), z = c.z - 1, n = 2 ** z;
+  const [k, g] = canvas(), { f } = this.options, z = c.z - 1, n = 2 ** z, x = ((c.x % n) + n) % n;
   (async () => {
-    const r = await fetch(`${this.options.base}/512/${z}/${((c.x % n) + n) % n}/${c.y}/2/1_1.png`); if (!r.ok) throw new Error('radar');
-    g.drawImage(await createImageBitmap(await r.blob()), 0, 0); const d = g.getImageData(0, 0, 512, 512), q = d.data;
-    for (let i = 3; i < q.length; i += 4) if (q[i] < 250) q[i] = 0;
+    let q = null;
+    if (f.dpc) {
+      const list = z >= 7 ? [[dpcTile(f.dpc, z, x, c.y), 0, 0, 512]] : [0, 1, 2, 3].map(i => [dpcTile(f.dpc, z + 1, 2 * x + i % 2, 2 * c.y + (i >> 1)), i % 2 * 256, (i >> 1) * 256, 256]), [, h] = canvas(); h.imageSmoothingQuality = 'high';
+      const ok = await Promise.all(list.map(async ([u, a, b, s]) => { if (!u) return false; try { h.drawImage(await bitmap(u), a, b, s, s); return true; } catch { return false; } }));
+      if (ok.some(Boolean)) q = h.getImageData(0, 0, 512, 512).data;
+    }
+    let all = !!q; for (let i = 3; all && i < q.length; i += 4) if (q[i] < 128) all = false;
+    if (!all && f.rv) { try { g.drawImage(await bitmap(`${f.rv.host}${f.rv.path}/512/${z}/${x}/${c.y}/2/1_1.png`), 0, 0); } catch (e) { if (!q) throw e; } }
+    const d = g.getImageData(0, 0, 512, 512), o = d.data;
+    for (let i = 0; i < o.length; i += 4) {
+      if (q && q[i + 3] >= 128) { const v = q[i] * 4; o[i] = dpcColors[v]; o[i + 1] = dpcColors[v + 1]; o[i + 2] = dpcColors[v + 2]; o[i + 3] = dpcColors[v + 3]; }
+      else if (o[i + 3] < 250) o[i + 3] = 0;
+    }
     g.putImageData(d, 0, 0);
   })().then(() => done(null, k), e => done(e, k));
   return k;
 } });
 function show(i) {
-  if (!frames.length) return; cur = i; const f = frames[i], ct = cloudTime(f);
-  if (!f.layer) f.layer = new Rain({ base: f.host + f.path, pane: 'pioggia', tileSize: 512, minNativeZoom: 3, maxNativeZoom: 8, opacity: 0, updateWhenZooming: false }).addTo(map);
+  if (!frames.length) return; cur = i; const f = frames[i], ct = sat && cloudTime(f);
+  if (!f.layer) f.layer = new Rain({ f, pane: 'pioggia', tileSize: 512, minNativeZoom: 3, maxNativeZoom: 8, opacity: 0, updateWhenZooming: false }).addTo(map);
   frames.forEach((x, j) => x.layer?.setOpacity(j === i && rain ? 0.8 : 0));
-  if (cloud) needCloud(f);
+  if (cloud && sat) needCloud(f);
   for (const [t, l] of clouds) l.setOpacity(cloud && t === ct ? 1 : 0);
   $('r-range').value = i; $('r-time').textContent = HR(f.time);
   const ago = Math.max(0, Math.round((Date.now() - f.time) / 6e4)), c = clouds.get(ct);
@@ -154,18 +176,25 @@ function play() {
   $('play').innerHTML = PAUSE; $('play').setAttribute('aria-label', 'Ferma animazione'); show(0); let hold = 0;
   timer = setInterval(() => { if (cur === frames.length - 1 && hold++ < 2) return; hold = 0; show((cur + 1) % frames.length); }, 500);
 }
+// RainViewer scrive sull'immagine l'ora di pubblicazione: confrontata con la Protezione Civile, la pioggia mostrata è di circa 10 minuti prima.
+const RV_LAG = 10 * 6e4;
 export async function showRadar(p) {
   place = p; if (busy) return; busy = true;
   try {
     if (!map) { $('play').innerHTML = PLAY; await create(p); } map.invalidateSize(); compass(true); drawMe();
-    if ((timer || Date.now() - loadedAt < 5 * 6e4) && frames.length) return;
-    const r = await fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-cache', signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('radar');
-    const j = await r.json(); if (!j.radar.past.length) throw new Error('vuoto');
-    stop(); frames.forEach(f => f.layer?.remove()); clouds.forEach(l => l.remove()); clouds.clear();
-    loadedAt = Date.now(); frames = j.radar.past.map(f => ({ time: f.time * 1000, path: f.path, host: j.host })); $('r-range').max = frames.length - 1; show(frames.length - 1);
+    const it = nearItaly(p), end = frames.at(-1)?.time ?? 0, now = Date.now();
+    if (frames.length && it === italy && (timer || now - checkedAt < 5e4 || now - end < (dpc ? 12 : 21) * 6e4)) return; // si chiede solo quando può esserci un'immagine nuova
+    const [a, b] = await Promise.all([it ? dpcLast().catch(() => 0) : 0, fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-cache', signal: AbortSignal.timeout(15000) }).then(r => (r.ok ? r.json() : null)).catch(() => null)]);
+    const list = (b?.radar?.past ?? []).map(f => ({ time: f.time * 1000 - RV_LAG, path: f.path, host: b.host })), use = a && a > (list.at(-1)?.time ?? 0) - 15 * 6e4 ? a : 0; if (!use && !list.length) throw new Error('radar');
+    checkedAt = Date.now(); const last = use || list.at(-1).time; if (it === italy && last === end && !!use === !!dpc) return;
+    stop(); frames.forEach(f => f.layer?.remove()); italy = it; dpc = use; rv = list;
+    const near = t => rv.reduce((m, f) => (Math.abs(f.time - t) <= 10 * 6e4 && (!m || Math.abs(f.time - t) < Math.abs(m.time - t)) ? f : m), null);
+    frames = use ? Array.from({ length: 13 }, (_, i) => { const t = use - (12 - i) * 6e5; return { time: t, dpc: t, rv: near(t) }; }) : rv.map(f => ({ time: f.time, rv: f }));
+    $('r-range').max = frames.length - 1; show(frames.length - 1);
+    satTimes().then(s => { sat = s; const keep = new Set(frames.map(cloudTime)); clouds.forEach((l, t) => { if (!keep.has(t) || l.stato === 'err') { l.remove(); clouds.delete(t); } }); show(cur); });
   } catch { if (!frames.length) $('r-note').textContent = 'Radar non raggiungibile. Riapri questa scheda per riprovare.'; } finally { busy = false; if (frames.length) arrival(); else { $('a-title').textContent = 'Stima non disponibile'; $('a-text').textContent = ''; } }
 }
 export const hideRadar = () => { timer && stop(); compass(false); };
-export const moveRadar = p => { place = p; if (!me) return; me.setLatLng([p.lat, p.lon]); drawMe(); drawNames(); if (!map.getBounds().contains([p.lat, p.lon])) map.setView([p.lat, p.lon], Math.max(8.5, Math.min(map.getZoom(), 10)), { animate: false }); arrival(); };
+export const moveRadar = p => { place = p; if (!me) return; me.setLatLng([p.lat, p.lon]); drawMe(); drawNames(); if (!map.getBounds().contains([p.lat, p.lon])) map.setView([p.lat, p.lon], Math.max(8.5, Math.min(map.getZoom(), 10)), { animate: false }); nearItaly(p) === italy ? arrival() : showRadar(p); };
 $('play').onclick = play; $('r-range').oninput = e => { timer && stop(); show(+e.target.value); };
 $('b-rain').onclick = e => { rain = !rain; e.currentTarget.setAttribute('aria-pressed', rain); show(cur); }; $('b-cloud').onclick = e => { cloud = !cloud; e.currentTarget.setAttribute('aria-pressed', cloud); show(cur); };

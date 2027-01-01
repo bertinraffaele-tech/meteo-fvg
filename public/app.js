@@ -1,6 +1,5 @@
 import { MODELS, VARS, parse, buildDays, agreement, isNight, localHour, nearestStation, phrase, dayWords } from './forecast.js';
 import { collectNear } from './osmer.js';
-import { scena } from './scena.js';
 import { showRadar, hideRadar, moveRadar, onLocate } from './radar.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -174,8 +173,5 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadOsmer(); follow(); if (S.view === 'radar') showRadar(S.place); } });
 setInterval(() => { if (!document.hidden && S.fc && S.days[0]?.hours[0].time !== localHour(S.fc.offset)) load(); if (!document.hidden && S.view === 'radar') { showRadar(S.place); follow(); } }, 6e4);
-// Schermata di apertura: un secondo e mezzo in tutto, dissolvenza compresa; un tocco la salta.
-const intro = $('intro'), closeIntro = () => { if (intro.classList.contains('via')) return; intro.classList.add('via'); setTimeout(() => intro.remove(), 350); };
-$('intro-scena').innerHTML = scena('#1c449c'); intro.onclick = closeIntro; setTimeout(closeIntro, 1000);
 load(); loadOsmer(); follow();
 if (!ANDROID && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

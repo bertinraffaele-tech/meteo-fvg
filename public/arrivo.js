@@ -1,3 +1,4 @@
+import { dpcTile, dpcLevel } from './dpc.js';
 // Quando arriva la pioggia: si misura lo spostamento delle macchie nelle ultime immagini radar e lo si prolunga in avanti.
 // È un'estrapolazione: non vede la pioggia che nasce o si spegne sul posto, quindi non va oltre un'ora.
 const Z = 6, TILE = 512, CELL = 2, KM = 150, WORLD = 2 ** Z * TILE, MAX_KMH = 110;
@@ -37,12 +38,13 @@ export function motion(frames, N, cellKm) {
 
 const DIR = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest'];
 // Cosa succede al centro della griglia. Tempi in minuti da adesso.
-export function forecast(frames, N, cellKm, now = Date.now()) {
+// mask: 1 dove il radar vede; fuori da lì non si dice niente.
+export function forecast(frames, N, cellKm, now = Date.now(), mask = null) {
   const last = frames.at(-1), R = (N - 1) / 2, age = Math.max(0, (now - last.time) / 6e4), m = motion(frames, N, cellKm), sure = !!m && m.q >= 0.45;
   const at = t => { // quota di pioggia nel cerchio da cui arriverà l'aria fra t minuti; il cerchio cresce con l'incertezza
     const px = R - (sure ? m.vx * t : 0), py = R - (sure ? m.vy * t : 0), r = 1.2 + 0.07 * Math.hypot(px - R, py - R), k = Math.ceil(r); let n = 0, wet = 0, sum = 0;
     for (let y = Math.round(py) - k; y <= Math.round(py) + k; y++) for (let x = Math.round(px) - k; x <= Math.round(px) + k; x++) {
-      if (Math.hypot(x - px, y - py) > r) continue; if (x < 0 || y < 0 || x >= N || y >= N) return null;
+      if (Math.hypot(x - px, y - py) > r) continue; if (x < 0 || y < 0 || x >= N || y >= N || (mask && !mask[y * N + x])) return null;
       const v = last.grid[y * N + x]; n++; if (v >= 1) { wet++; sum += v; }
     }
     return { f: wet / n, strong: wet > 0 && sum / wet >= 2.2 };
@@ -67,27 +69,44 @@ export function words(f, clock) {
   const where = `La più vicina è a circa ${km} km, verso ${f.near.dir}`;
   if (!f.sure) return km <= 60 ? { title: 'Pioggia nei dintorni', text: `${where}. Dal radar non si capisce se arriverà.` } : { title: 'Nessuna pioggia vicina', text: `${where}.` };
   if (km <= 30) return { title: 'Pioggia nei dintorni', text: `${where}. Non sembra diretta qui, ma può cambiare.` };
+  if (f.until < 15) return { title: 'Nessuna pioggia vicina', text: `${where}.` };
   return { title: 'Nessuna pioggia in arrivo', text: `Almeno per ${about(f.until)}. ${where}.` };
 }
 
 const px = (lat, lon) => { const s = Math.sin(lat * Math.PI / 180); return [(lon + 180) / 360 * WORLD, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * WORLD]; };
-async function pixels(url, x0, y0, size) {
+async function pixels(url, x0, y0, size, tile = TILE) {
   const c = Object.assign(document.createElement('canvas'), { width: size, height: size }), g = c.getContext('2d', { willReadFrequently: true }), jobs = [];
-  for (let ty = Math.floor(y0 / TILE); ty * TILE < y0 + size; ty++) for (let tx = Math.floor(x0 / TILE); tx * TILE < x0 + size; tx++) jobs.push((async () => {
-    const r = await fetch(url(tx, ty), { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('radar');
-    g.drawImage(await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none' }), tx * TILE - x0, ty * TILE - y0);
+  for (let ty = Math.floor(y0 / tile); ty * tile < y0 + size; ty++) for (let tx = Math.floor(x0 / tile); tx * tile < x0 + size; tx++) jobs.push((async () => {
+    const u = url(tx, ty); if (!u) return; const r = await fetch(u, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('radar');
+    g.drawImage(await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), tx * tile - x0, ty * tile - y0);
   })());
   await Promise.all(jobs); return g.getImageData(0, 0, size, size).data;
 }
-// list: fotogrammi { time, host, path } dal più vecchio al più recente
+const area = (lat, lon) => { const cellKm = CELL * 40075 * Math.cos(lat * Math.PI / 180) / WORLD, R = Math.round(KM / cellKm), N = 2 * R + 1, size = N * CELL, [cx, cy] = px(lat, lon); return { cellKm, R, N, size, x0: Math.round(cx - size / 2), y0: Math.round(cy - size / 2) }; };
+function toGrid(d, N, size, val) {
+  const grid = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let s = 0, w = 0; for (let j = 0; j < CELL; j++) for (let i = 0; i < CELL; i++) { const o = ((y * CELL + j) * size + x * CELL + i) * 4, v = val(d, o); s += v; w += v >= 1; } grid[y * N + x] = w * 2 >= CELL * CELL ? Math.max(1, s / (CELL * CELL)) : Math.min(0.9, s / (CELL * CELL)); }
+  return grid;
+}
+// RainViewer. list: fotogrammi { time, host, path } dal più vecchio al più recente
 export async function readGrids(list, lat, lon) {
-  const cellKm = CELL * 40075 * Math.cos(lat * Math.PI / 180) / WORLD, R = Math.round(KM / cellKm), N = 2 * R + 1, size = N * CELL, [cx, cy] = px(lat, lon), x0 = Math.round(cx - size / 2), y0 = Math.round(cy - size / 2);
-  const frames = await Promise.all(list.map(async f => {
-    const d = await pixels((x, y) => `${f.host}${f.path}/${TILE}/${Z}/${x}/${y}/2/0_0.png`, x0, y0, size), grid = new Float32Array(N * N);
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let s = 0, w = 0; for (let j = 0; j < CELL; j++) for (let i = 0; i < CELL; i++) { const o = ((y * CELL + j) * size + x * CELL + i) * 4, v = level(d[o], d[o + 1], d[o + 2], d[o + 3]); s += v; w += v >= 1; } grid[y * N + x] = w * 2 >= CELL * CELL ? Math.max(1, s / (CELL * CELL)) : Math.min(0.9, s / (CELL * CELL)); }
-    return { time: f.time, grid };
-  }));
-  return { frames, N, cellKm };
+  const { cellKm, N, size, x0, y0 } = area(lat, lon);
+  return { N, cellKm, frames: await Promise.all(list.map(async f => ({ time: f.time, grid: toGrid(await pixels((x, y) => `${f.host}${f.path}/${TILE}/${Z}/${x}/${y}/2/0_0.png`, x0, y0, size), N, size, (d, o) => level(d[o], d[o + 1], d[o + 2], d[o + 3])) }))) };
+}
+// Protezione Civile. I suoi riquadri da 256 a zoom 7 hanno gli stessi punti di quelli da 512 a zoom 6. null se il posto non è ben dentro la zona vista.
+export async function readDpc(times, lat, lon) {
+  const { cellKm, R, N, size, x0, y0 } = area(lat, lon), mask = new Uint8Array(N * N).fill(1);
+  const frames = (await Promise.all(times.map(async time => {
+    try {
+      const d = await pixels((x, y) => dpcTile(time, 7, x, y), x0, y0, size, 256);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!d[((y * CELL) * size + x * CELL) * 4 + 3]) mask[y * N + x] = 0;
+      return { time, grid: toGrid(d, N, size, (q, o) => (q[o + 3] ? dpcLevel(q[o]) : 0)) };
+    } catch { return null; } // un'immagine mancante non ferma la stima
+  }))).filter(Boolean);
+  if (frames.length < 3 || frames.at(-1).time !== times.at(-1)) throw new Error('dpc');
+  const k = Math.round(80 / cellKm); let n = 0, ok = 0;
+  for (let y = R - k; y <= R + k; y++) for (let x = R - k; x <= R + k; x++) if (Math.hypot(x - R, y - R) <= k) { n++; ok += mask[y * N + x]; }
+  return mask[R * N + R] && ok / n > 0.85 ? { N, cellKm, frames, mask } : null;
 }
 export async function covered(host, lat, lon) {
   const [x, y] = px(lat, lon), d = await pixels((a, b) => `${host}/v2/coverage/0/${TILE}/${Z}/${a}/${b}/0/0_0.png`, Math.floor(x), Math.floor(y), 1); return d[3] < 128;
