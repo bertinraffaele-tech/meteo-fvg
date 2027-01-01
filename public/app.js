@@ -39,7 +39,7 @@ function notice() {
   if (S.err) return `<div class="note bad" role="alert">${esc(S.err)}${S.at ? ` Mostro i dati delle ${clock(S.at)}.` : ''} <button data-act="retry">Riprova</button></div>`;
   return old ? `<div class="note">Dati di ${new Date(S.at).toLocaleString('it-IT', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}. <button data-act="retry">Aggiorna</button></div>` : '';
 }
-const daysBar = mini => `<div class="days${mini ? ' mini' : ''}">${S.days.map(d => `<button data-day="${d.date}" aria-pressed="${d === day()}" aria-label="${esc(dayLong(d.date))}"><b>${dayName(d)}</b>${mini ? '' : `${icon(d.kind, false, 30)}<i>${r0(d.max)}°</i><s>${r0(d.min)}°</s>`}</button>`).join('')}</div>`;
+const daysBar = () => `<div class="days">${S.days.map(d => `<button data-day="${d.date}" aria-pressed="${d === day()}" aria-label="${esc(dayLong(d.date))}"><b>${dayName(d)}</b>${icon(d.kind, false, 30)}<i>${r0(d.max)}°</i><s>${r0(d.min)}°</s></button>`).join('')}</div>`;
 
 function bulletin(d) {
   const o = S.osmer; if (!o) return '';
@@ -55,7 +55,7 @@ function bulletin(d) {
 function strip(d) {
   const W = 56, hs = d.hours, ts = hs.map(h => h.est.temp), lo = Math.min(...ts), sp = Math.max(4, Math.max(...ts) - lo), y = t => 114 - (t - lo) / sp * 22, top = Math.max(2, ...hs.map(h => h.est.mm));
   const c = ts.map((t, i) => (i ? `C${i * W} ${y(ts[i - 1])} ${i * W} ${y(t)} ${i * W + 28} ${y(t)}` : `M28 ${y(t)}`)).join('');
-  return `<div class="strip"><div><svg class="curve" width="${hs.length * W}" height="172" fill="none" aria-hidden="true"><path d="${c}" stroke="#ff8a1f" stroke-width="3" stroke-linecap="round"/></svg>${hs.map(h => `<button data-hour="${h.time}" aria-pressed="${h.time === S.time}">${d.isToday && h === hs[0] ? 'Ora' : h.time.slice(11)}${icon(h.est.kind, night(h.time))}<em style="top:${r0(y(h.est.temp) - 25)}px">${r0(h.est.temp)}°</em><u style="height:${r0(h.est.mm / top * 18)}px"></u><small>${mmText(h.est.mm)}</small></button>`).join('')}</div></div>`;
+  return `<div class="strip${hs.some(h => mmText(h.est.mm)) ? '' : ' dry'}"><div><svg class="curve" width="${hs.length * W}" height="172" fill="none" aria-hidden="true"><path d="${c}" stroke="#ff8a1f" stroke-width="3" stroke-linecap="round"/></svg>${hs.map(h => `<button data-hour="${h.time}" aria-pressed="${h.time === S.time}">${d.isToday && h === hs[0] ? 'Ora' : h.time.slice(11)}${icon(h.est.kind, night(h.time))}<em style="top:${r0(y(h.est.temp) - 25)}px">${r0(h.est.temp)}°</em><u style="height:${r0(h.est.mm / top * 18)}px"></u><small>${mmText(h.est.mm)}</small></button>`).join('')}</div></div>`;
 }
 function drawOggi() {
   const d = day();
@@ -63,22 +63,15 @@ function drawOggi() {
   const h = d.hours.find(x => x.time === S.time) ?? d.hours[0], e = h.est, isNow = d.isToday && h === d.hours[0], dark = night(h.time), t = Date.parse(h.time + 'Z'), iso = x => new Date(x).toISOString().slice(0, 16);
   const low = !dark && 'sv'.includes(e.kind) && (night(iso(t - 36e5)) || night(iso(t + 36e5))), sc = scene(e.kind, dark, low);
   const st = isNow ? nearestStation(S.osmer?.stazioni.filter(x => Math.abs(Date.now() - Date.parse(x.ora)) < 2.5 * 36e5), S.place.lat, S.place.lon, S.fc.elevation) : null;
-  const seen = e.of < 2 ? (e.wet ? 'sì' : 'no') : e.wet === 0 ? 'no' : e.wet === e.of ? 'sì, tutti' : `${e.wet} modelli su ${e.of}`;
+  const seen = e.wet === 0 ? 'no' : e.wet === e.of ? 'sì' : e.wet * 2 > e.of ? 'probabile' : 'poco probabile';
   const old = document.querySelector('.strip')?.scrollLeft ?? 0, scr = $('oggi').scrollTop;
   $('oggi').innerHTML = `<section class="hero" style="background:${sc.bg};color:${sc.ink}">${sc.svg}<button class="place" data-act="places"><svg class="pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>${esc(S.place.name)}</button>
 <div class="when">${isNow ? 'Adesso' : cap(fmt(d.date, { weekday: 'long', day: 'numeric' })) + ', ore ' + h.time.slice(11)}</div><div class="big">${r0(st ? st.t : e.temp)}°</div><div class="cond">${e.label}</div></section>
 <div class="facts"><span>${e.kind === 'n' ? 'Neve' : 'Pioggia'} <b>${seen}</b></span><span>Vento <b>${e.wind === null ? '–' : r0(e.wind) + ' km/h'}</b></span><span>Umidità <b>${e.hum === null ? '–' : r0(e.hum) + '%'}</b></span></div>
 ${notice()}${st ? `<div class="note">Temperatura misurata a ${esc(st.nome)} alle ${clock(st.ora)}${st.mm > 0 ? `, ${mmText(st.mm)} nell’ultima ora` : ''}. Il resto è previsto.</div>` : ''}
 ${daysBar()}${strip(d)}
-<button class="trio" data-go="modelli"><span>Ore ${h.time.slice(11)}, modello per modello<em>Vedi tutte</em></span><span>${h.cells.map((c, i) => `<span>${icon(c.kind, dark, 26)}<span style="display:block"><small>${d.models[i].name}</small><b>${r0(c.temp)}°</b></span></span>`).join('')}</span></button>
-${bulletin(d)}<p class="src">Modelli tramite <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), aggiornati alle ${clock(S.at)}. Per le allerte segui la Protezione Civile.</p>`;
+<p class="fid">${agreement(d.hours)}</p>${bulletin(d)}<p class="src">Stima calcolata su ${d.models.length === 1 ? 'un modello meteo' : d.models.length + ' modelli meteo'}, dati <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) delle ${clock(S.at)}. Per le allerte segui la Protezione Civile.</p>`;
   document.querySelector('.strip').scrollLeft = old; $('oggi').scrollTop = scr;
-}
-function drawModelli() {
-  const d = day(); if (!d) { $('modelli').innerHTML = `<header class="mhead"><h1>Tre modelli, una stima</h1></header>${notice()}`; return; }
-  const a = agreement(d), cell = (c, t, e) => `<td${e ? ' class="e"' : ''}><span>${icon(c.kind, night(t), e ? 26 : 22)}${r0(c.temp)}°</span><small>${mmText(c.mm)}</small></td>`;
-  $('modelli').innerHTML = `<header class="mhead"><h1>${['', 'Un solo modello', 'Due modelli, una stima', 'Tre modelli, una stima'][d.models.length]}</h1><p><b>${esc(S.place.name)}, ${esc(dayLong(d.date))}. ${a.title}.</b> ${a.text}</p></header>${notice()}${daysBar(true)}
-<div class="scroll" tabindex="0" aria-label="Previsioni orarie"><table><thead><tr><th scope="col">Ora</th><th scope="col" class="e">Stima</th>${d.models.map(m => `<th scope="col">${m.name}</th>`).join('')}</tr></thead><tbody>${d.hours.map((h, i) => `<tr><th scope="row">${d.isToday && !i ? 'Ora' : h.time.slice(11)}</th>${cell(h.est, h.time, 1)}${h.cells.map(c => cell(c, h.time)).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 const PIN = '<svg class="pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 const station = () => nearestStation(S.osmer?.stazioni.filter(x => Math.abs(Date.now() - Date.parse(x.ora)) < 2.5 * 36e5), S.place.lat, S.place.lon, S.fc?.elevation);
@@ -87,18 +80,18 @@ function drawFrase() {
   const el = $('frase'), p = phrase(S.days), head = `<button class="place" data-act="places">${PIN}${esc(S.place.name)}</button>`, scr = el.scrollTop;
   if (!p) { el.style.background = TINT.v[0]; el.style.color = TINT.v[1]; el.innerHTML = `<div class="say">${head}</div>${notice() || '<div class="say" role="status">Carico le previsioni…</div>'}`; return; }
   const dry = 'svcf'.includes(p.kind), [bg, ink] = dry && night(p.hours[0].time) ? ['#14284d', '#ffffff'] : TINT[p.kind], st = station(), t = st ? st.t : p.hours[0].est.temp, top = Math.max(2, ...p.hours.map(h => h.est.mm));
-  const rained = st?.mm > 0 && !'rnt'.includes(p.hours[0].est.kind) ? ` Nell’ultima ora però ha piovuto: ${mmText(st.mm)}.` : '';
+  const rained = st?.mm > 0 && !'rnt'.includes(p.hours[0].est.kind) ? ` Nell’ultima ora ha piovuto: ${mmText(st.mm)}.` : '';
   el.style.background = bg; el.style.color = ink;
   el.innerHTML = `<div class="say">${head}<p class="nowt"><b>${r0(t)}°</b> ${st ? `misurati alle ${clock(st.ora)}` : 'adesso'}</p><h1>${`${p.text} ${p.temp}`.replace(/(alle|dalle) (?=\d)|(?<=\d) (?=grad)/g, m => m.trimEnd() + '\u00a0')}</h1></div>${notice()}
-<div class="say"><div class="blocks" role="img" aria-label="Pioggia prevista nelle prossime ${p.hours.length} ore">${p.hours.map(h => `<i><u style="height:${h.est.mm >= 0.05 ? Math.max(12, r0(h.est.mm / top * 100)) : 0}%"></u></i>`).join('')}</div>
-<div class="axis"><span>Ora</span>${[4, 8].filter(i => p.hours[i]).map(i => `<span style="left:${i / p.hours.length * 100}%">${p.hours[i].time.slice(11)}</span>`).join('')}</div>
+<div class="say">${p.hours.some(h => h.est.mm >= 0.05) ? `<div class="blocks" role="img" aria-label="Pioggia prevista nelle prossime ${p.hours.length} ore">${p.hours.map(h => `<i><u style="height:${h.est.mm >= 0.05 ? Math.max(12, r0(h.est.mm / top * 100)) : 0}%"></u></i>`).join('')}</div>
+<div class="axis"><span>Ora</span>${[4, 8].filter(i => p.hours[i]).map(i => `<span style="left:${i / p.hours.length * 100}%">${p.hours[i].time.slice(11)}</span>`).join('')}</div>` : ''}
 <p class="trust">${p.trust}${rained}</p>
 <ul>${S.days.slice(1).map((d, i) => `<li><button data-day="${d.date}" data-open="1"><b>${i ? cap(fmt(d.date, { weekday: 'long' })) : 'Domani'}</b><span>${dayWords(d)}</span><b>${r0(d.max)}°</b></button></li>`).join('')}</ul>
 <button class="classic" data-day="${S.days[0].date}" data-open="1">Vedi ora per ora</button><p class="cred">Stima da modelli tramite <a href="https://open-meteo.com/">Open-Meteo</a>. Misure <a href="https://www.meteo.fvg.it/">ARPA FVG</a>. Per le allerte segui la Protezione Civile.</p></div>`;
   el.scrollTop = scr;
 }
-function draw() { drawFrase(); drawOggi(); drawModelli(); }
-function go(v) { S.view = v; for (const x of ['frase', 'oggi', 'radar', 'modelli']) $(x).hidden = x !== v; document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === v)); v === 'radar' ? showRadar(S.place) : hideRadar(); }
+function draw() { drawFrase(); drawOggi(); }
+function go(v) { S.view = v; for (const x of ['frase', 'oggi', 'radar']) $(x).hidden = x !== v; document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === v)); v === 'radar' ? showRadar(S.place) : hideRadar(); }
 
 const key = p => `fc:${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
 function use(raw, at) {
@@ -137,7 +130,7 @@ async function loadOsmer() {
 }
 
 const dlg = $('places'), msg = t => { $('p-msg').textContent = t; };
-function pick(p) { S.place = { name: p.name, lat: p.lat, lon: p.lon }; store.set('place', S.place); store.set('recent', [p, ...(store.get('recent') ?? []).filter(x => x.name !== p.name)].slice(0, 6)); Object.assign(S, { fc: null, days: [], at: 0, date: null, time: null }); dlg.close(); moveRadar(S.place); load(); if (ANDROID) loadOsmer(); }
+function pick(p) { S.place = { name: p.name, lat: p.lat, lon: p.lon, gps: p.gps }; store.set('place', S.place); store.set('recent', [p, ...(store.get('recent') ?? []).filter(x => x.name !== p.name)].slice(0, 6)); Object.assign(S, { fc: null, days: [], at: 0, date: null, time: null }); dlg.close(); moveRadar(S.place); load(); if (ANDROID) loadOsmer(); }
 function list(a) { $('results').innerHTML = a.map((p, i) => `<li><button data-i="${i}">${esc(p.name)}<small>${esc(p.sub ?? '')}</small></button></li>`).join(''); $('results').onclick = e => { const b = e.target.closest('button'); if (b) pick(a[+b.dataset.i]); }; }
 let timer, seq = 0;
 async function search() {
@@ -152,7 +145,13 @@ async function search() {
 $('q').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
 $('search').onsubmit = e => { e.preventDefault(); clearTimeout(timer); search(); };
 $('close').onclick = () => dlg.close();
-$('gps').onclick = () => { msg('Cerco la posizione…'); navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => { msg(''); pick({ name: 'La mia posizione', lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }); }, () => msg('Posizione non disponibile. Controlla il permesso del browser.'), { timeout: 12000, maximumAge: 6e5 }) : msg('Questo browser non fornisce la posizione.'); };
+const here = p => ({ name: 'La mia posizione', gps: true, lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) });
+// Con "La mia posizione" l'app segue il telefono: se ci si è spostati di oltre 1,5 km si aggiorna.
+function follow() {
+  const s = S.place; if (!(s.gps || s.name === 'La mia posizione') || !navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(p => { const n = here(p); if (s === S.place && !dlg.open && Math.hypot((n.lat - s.lat) * 111, (n.lon - s.lon) * 111 * Math.cos(n.lat * Math.PI / 180)) > 1.5) pick(n); }, () => {}, { timeout: 12000, maximumAge: 3e5 });
+}
+$('gps').onclick = () => { msg('Cerco la posizione…'); navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => { msg(''); pick(here(p)); }, () => msg('Posizione non disponibile. Controlla il permesso del browser.'), { timeout: 12000, maximumAge: 6e5 }) : msg('Questo browser non fornisce la posizione.'); };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const { go: v, day: d, hour, act } = b.dataset;
   if (v) go(v);
@@ -161,10 +160,10 @@ document.addEventListener('click', e => {
   else if (act === 'retry') load(true);
   else if (act === 'places') { $('q').value = ''; msg(''); list(store.get('recent') ?? []); dlg.showModal(); }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadOsmer(); if (S.view === 'radar') showRadar(S.place); } });
-setInterval(() => { if (!document.hidden && S.fc && S.days[0]?.hours[0].time !== localHour(S.fc.offset)) load(); }, 6e4);
-// Schermata di apertura: resta il tempo di godersela mentre arrivano i dati, un tocco la salta.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadOsmer(); follow(); if (S.view === 'radar') showRadar(S.place); } });
+setInterval(() => { if (!document.hidden && S.fc && S.days[0]?.hours[0].time !== localHour(S.fc.offset)) load(); if (!document.hidden && S.view === 'radar') showRadar(S.place); }, 6e4);
+// Schermata di apertura: un secondo e mezzo in tutto, dissolvenza compresa; un tocco la salta.
 const intro = $('intro'), closeIntro = () => { if (intro.classList.contains('via')) return; intro.classList.add('via'); setTimeout(() => intro.remove(), 350); };
-$('intro-scena').innerHTML = scena('#1c449c'); intro.onclick = closeIntro; setTimeout(closeIntro, 2800);
-load(); loadOsmer();
+$('intro-scena').innerHTML = scena('#1c449c'); intro.onclick = closeIntro; setTimeout(closeIntro, 1000);
+load(); loadOsmer(); follow();
 if (!ANDROID && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

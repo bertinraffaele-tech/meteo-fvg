@@ -1,8 +1,24 @@
 // Radar RainViewer (pioggia) e satellite EUMETSAT (nuvole) sulla stessa linea del tempo.
+import { readGrids, covered, forecast, words } from './arrivo.js';
 const $ = id => document.getElementById(id), L = window.L, PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8Z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6ZM14 4h4v16h-4Z"/></svg>';
 const CITIES = [['Udine', 46.064, 13.235], ['Trieste', 45.65, 13.777], ['Pordenone', 45.957, 12.66], ['Gorizia', 45.941, 13.62], ['Tolmezzo', 46.4, 13.01], ['Tarvisio', 46.505, 13.58], ['Lignano', 45.69, 13.14]];
 const BOX = L.latLngBounds([44.4, 10.2], [47.6, 16.4]), HR = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 let map, me, frames = [], cur = 0, timer = null, rain = true, cloud = true, loadedAt = 0, busy = false; const clouds = new Map();
+
+// Arrivo della pioggia nella località scelta
+let place, grids = null, asked = '';
+async function arrival() {
+  const p = place, list = frames.slice(-4); if (!p || !list.length) return;
+  const id = [p.lat, p.lon, list.at(-1).path].join(), say = (a, b) => { $('a-title').textContent = a; $('a-text').textContent = b; }; $('a-place').textContent = p.name;
+  const late = (Date.now() - list.at(-1).time) / 6e4; if (late > 30) return say('Radar in ritardo', `L’ultima immagine è delle ${HR(list.at(-1).time)}: troppo vecchia per dire quando piove.`);
+  if (grids?.id !== id) {
+    if (asked === id) return; asked = id; grids = null; say('Guardo il radar…', '');
+    try { const [ok, g] = await Promise.all([covered(list[0].host, p.lat, p.lon).catch(() => true), readGrids(list, p.lat, p.lon)]); if (asked !== id) return; grids = { id, ok, ...g }; }
+    catch { if (asked === id) { asked = ''; say('Stima non disponibile', 'Non riesco a leggere il radar. Riprovo tra poco.'); } return; }
+  }
+  if (!grids.ok) return say('Radar non disponibile qui', 'Questa località è fuori dalla zona coperta.');
+  const w = words(forecast(grids.frames, grids.N, grids.cellKm), t => HR(Math.round((Date.now() + t * 6e4) / 3e5) * 3e5)); say(w.title, w.text);
+}
 
 async function create(p) {
   map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 6, maxZoom: 10, maxBounds: BOX.pad(0.2), zoomSnap: 0.25 }).setView([46.08, 13.1], 8);
@@ -37,7 +53,7 @@ function show(i) {
   for (const [t, l] of clouds) if (l && l !== 'err') l.setOpacity(cloud && t === ct ? 1 : 0);
   $('r-range').value = i; $('r-time').textContent = HR(f.time);
   const ago = Math.max(0, Math.round((Date.now() - f.time) / 6e4)), c = clouds.get(ct);
-  $('r-note').textContent = `${ago} minuti fa${cloud ? c === 'err' ? '. Nuvole non disponibili' : c ? `. Nuvole delle ${HR(ct)}` : '. Carico le nuvole…' : ''}`;
+  $('r-note').textContent = `${ago === 1 ? '1 minuto' : `${ago} minuti`} fa${cloud ? c === 'err' ? '. Nuvole non disponibili' : c ? `. Nuvole delle ${HR(ct)}` : '. Carico le nuvole…' : ''}`;
 }
 function stop() { clearInterval(timer); timer = null; $('play').innerHTML = PLAY; $('play').setAttribute('aria-label', 'Avvia animazione'); }
 function play() {
@@ -47,17 +63,17 @@ function play() {
   timer = setInterval(() => { if (cur === frames.length - 1 && hold++ < 2) return; hold = 0; show((cur + 1) % frames.length); }, 500);
 }
 export async function showRadar(p) {
-  if (busy) return; busy = true;
+  place = p; if (busy) return; busy = true;
   try {
     if (!map) { $('play').innerHTML = PLAY; await create(p); } map.invalidateSize();
-    if (Date.now() - loadedAt < 5 * 6e4 && frames.length) return;
+    if ((timer || Date.now() - loadedAt < 5 * 6e4) && frames.length) return;
     const r = await fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-cache', signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('radar');
     const j = await r.json(); if (!j.radar.past.length) throw new Error('vuoto');
     stop(); frames.forEach(f => f.layer?.remove()); clouds.forEach(l => l && l !== 'err' && l.remove()); clouds.clear();
     loadedAt = Date.now(); frames = j.radar.past.map(f => ({ time: f.time * 1000, path: f.path, host: j.host })); $('r-range').max = frames.length - 1; show(frames.length - 1);
-  } catch { if (!frames.length) $('r-note').textContent = 'Radar non raggiungibile. Riapri questa scheda per riprovare.'; } finally { busy = false; }
+  } catch { if (!frames.length) $('r-note').textContent = 'Radar non raggiungibile. Riapri questa scheda per riprovare.'; } finally { busy = false; if (frames.length) arrival(); else { $('a-title').textContent = 'Stima non disponibile'; $('a-text').textContent = ''; } }
 }
 export const hideRadar = () => timer && stop();
-export const moveRadar = p => me?.setLatLng([p.lat, p.lon]);
+export const moveRadar = p => { place = p; if (!me) return; me.setLatLng([p.lat, p.lon]); if (!map.getBounds().contains([p.lat, p.lon])) map.panTo([p.lat, p.lon]); arrival(); };
 $('play').onclick = play; $('r-range').oninput = e => { timer && stop(); show(+e.target.value); };
 $('b-rain').onclick = e => { rain = !rain; e.currentTarget.setAttribute('aria-pressed', rain); show(cur); }; $('b-cloud').onclick = e => { cloud = !cloud; e.currentTarget.setAttribute('aria-pressed', cloud); show(cur); };

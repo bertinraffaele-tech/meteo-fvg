@@ -81,21 +81,17 @@ export function buildDays(fc, now = Date.now()) {
     const ts = full.map(h => h.est.temp), day = hours.filter(h => +h.time.slice(11, 13) >= 7 && +h.time.slice(11, 13) <= 21), use = day.length ? day : hours;
     const wet = use.filter(h => 'rnt'.includes(h.est.kind)), pool = wet.length >= Math.min(3, use.length) ? wet : use.filter(h => !wet.includes(h));
     const count = {}; for (const h of pool.length ? pool : use) count[h.est.kind] = (count[h.est.kind] ?? 0) + 1;
-    const split = hours.filter(h => h.est.wet > 0 && h.est.wet < h.est.of).length, agreeWet = hours.filter(h => h.est.wet === h.est.of).length;
     days.push({ date, models, hours, max: Math.max(...ts), min: Math.min(...ts), mm: hours.reduce((q, h) => q + h.est.mm, 0),
-      kind: Object.entries(count).sort((a, b) => b[1] - a[1])[0][0], split, agreeWet,
-      spread: mean(hours.map(h => h.est.spread)), isToday: date === cur.slice(0, 10) });
+      kind: Object.entries(count).sort((a, b) => b[1] - a[1])[0][0], isToday: date === cur.slice(0, 10) });
   }
   return days;
 }
 
-export function agreement(d) {
-  if (d.models.length < 2) return { title: 'Un solo modello', text: 'Per questa data non c’è confronto.' };
-  const share = d.split / d.hours.length, ore = n => (n === 1 ? '1 ora' : n + ' ore');
-  const title = share > 0.25 || d.spread > 4 ? 'Accordo basso' : share > 0.1 || d.spread > 2.5 ? 'Accordo medio' : 'Accordo alto';
-  const rain = d.split ? `Sulla pioggia sono divisi per ${ore(d.split)}${d.agreeWet ? `, concordi per ${ore(d.agreeWet)}` : ''}.`
-    : d.agreeWet ? `Tutti prevedono precipitazioni per ${ore(d.agreeWet)}.` : 'Nessuno prevede precipitazioni.';
-  return { title, text: `${rain} Temperature: ${d.spread.toFixed(1).replace('.', ',')}° di differenza media.` };
+// Quanto i modelli concordano nelle ore date, detto in parole semplici
+export function agreement(hours) {
+  const es = hours.map(h => h.est); if (!es.length || es[0].of < 2) return '';
+  const share = es.filter(e => e.wet > 0 && e.wet < e.of).length / es.length, spread = mean(es.map(e => e.spread));
+  return share > 0.25 || spread > 4 ? 'Previsione incerta: può cambiare.' : share > 0.1 || spread > 2.5 ? 'Previsione abbastanza affidabile.' : 'Previsione affidabile.';
 }
 
 // Alba e tramonto approssimati (pochi minuti di errore): servono solo per il colore del cielo.
@@ -148,8 +144,7 @@ export function phrase(days, size = 12) {
   }
   const h0 = hh(hs[0].time), all = days.flatMap(d => d.hours), later = h0 < 18 ? all.find(h => hh(h.time) === 21) : all.find((h, i) => i > 0 && hh(h.time) === 7);
   const temp = later ? `${gradi(later.est.temp).replace(/^./, c => c.toUpperCase())} ${h0 < 18 ? 'stasera' : h0 < 7 ? 'stamattina' : 'domattina'}.` : '';
-  const wet = hs.filter(h => h.est.wet), split = wet.filter(h => h.est.wet < h.est.of).length;
-  const trust = hs[0].est.of < 2 ? '' : !wet.length ? 'Nessun modello prevede pioggia nelle prossime ore.' : split * 2 > wet.length ? 'Sulla pioggia i modelli sono divisi: può cambiare.' : 'I modelli sono quasi tutti d’accordo.';
+  const trust = agreement(hs);
   return { text, temp, trust, kind, hours: hs };
 }
 export const dayWords = d => d.kind === 'r' && d.mm >= 15 ? 'molta pioggia' : { s: 'sereno', v: 'poco nuvoloso', c: d.mm >= 1 ? 'nuvoloso, qualche goccia' : 'nuvoloso', f: 'nebbia', r: 'pioggia', n: 'neve', t: 'temporali' }[d.kind];

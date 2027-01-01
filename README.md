@@ -1,6 +1,6 @@
 # Tarocco Meteo
 
-App meteo da installare sul telefono: tre modelli a confronto ora per ora con una stima combinata, bollettino e stazioni OSMER, radar della pioggia e nuvole.
+App meteo da installare sul telefono: previsioni ora per ora con una sola stima ricavata da tre modelli, bollettino e stazioni OSMER, radar della pioggia e nuvole.
 
 - `npm run osmer` scarica bollettino e stazioni; `npm start` apre l'app su http://localhost:8080; `npm test` esegue i test.
 - `.github/workflows/pubblica.yml` ogni ora aggiorna i dati OSMER e pubblica l'app su GitHub Pages (Settings → Pages → Source: GitHub Actions).
