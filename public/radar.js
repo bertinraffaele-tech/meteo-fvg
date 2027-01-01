@@ -1,7 +1,6 @@
 // Radar RainViewer (pioggia) e satellite EUMETSAT (nuvole) sulla stessa linea del tempo.
 import { readGrids, covered, forecast, words } from './arrivo.js';
 const $ = id => document.getElementById(id), L = window.L, PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8Z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6ZM14 4h4v16h-4Z"/></svg>';
-const CITIES = [['Udine', 46.064, 13.235], ['Trieste', 45.65, 13.777], ['Pordenone', 45.957, 12.66], ['Gorizia', 45.941, 13.62], ['Tolmezzo', 46.4, 13.01], ['Tarvisio', 46.505, 13.58], ['Lignano', 45.69, 13.14]];
 const BOX = L.latLngBounds([44.4, 10.2], [47.6, 16.4]), HR = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 let map, me, frames = [], cur = 0, timer = null, rain = true, cloud = true, loadedAt = 0, busy = false; const clouds = new Map();
 
@@ -20,13 +19,57 @@ async function arrival() {
   const w = words(forecast(grids.frames, grids.N, grids.cellKm), t => HR(Math.round((Date.now() + t * 6e4) / 3e5) * 3e5)); say(w.title, w.text);
 }
 
+// Nomi dei paesi: più si ingrandisce più ne compaiono, senza sovrapporsi. Righe: [nome, lat, lon, zoom minimo], in ordine di importanza.
+let towns = [], names = null;
+function drawNames() {
+  names?.remove(); names = L.layerGroup().addTo(map); const z = map.getZoom(), b = map.getBounds(), s = map.getSize(), m = map.latLngToContainerPoint(me.getLatLng()); let n = 0;
+  const used = [[0, 0, s.x, 66], [s.x - 66, s.y - 66, s.x, s.y], [m.x - 15, m.y - 15, m.x + 15, m.y + 15]]; // spazio dei tasti e della freccia
+  for (const [t, a, o, min] of towns) {
+    if (min > z + 0.01) break; if (!b.contains([a, o])) continue;
+    const q = map.latLngToContainerPoint([a, o]), w = t.length * 7.2 + 12, mine = Math.abs(q.x - m.x) < 24 && Math.abs(q.y - m.y) < 22, left = q.x + w + (mine ? 34 : 4) > s.x;
+    const d = mine ? Math.max(0, left ? q.x - m.x + 15 : m.x - q.x + 15) : 0; // il nome del posto in cui si è sta accanto alla freccia, non sotto
+    const r = [left ? q.x - w - d : q.x + (mine ? d + 9 : -5), q.y - 10, left ? q.x - (mine ? d + 9 : -5) : q.x + w + d, q.y + 10];
+    if (r[0] < 2) continue;
+    if (used.some(u => r[0] < u[2] && r[2] > u[0] && r[1] < u[3] && r[3] > u[1])) continue; used.push(r);
+    const e = document.createElement('span'); e.textContent = t; e.style[left ? 'right' : 'left'] = `${9 + d}px`; if (min <= 7) e.style.fontSize = '14px';
+    L.marker([a, o], { pane: 'nomi', interactive: false, keyboard: false, icon: L.divIcon({ className: 'paese', iconSize: [6, 6], html: e }) }).addTo(names); if (++n >= 70) break;
+  }
+}
+
+// Bussola: la freccia indica dove punta il telefono (parte alta se è in piano, fotocamera se è in piedi).
+let head = null, listening = false, locateCb = null; const ABS = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+export function heading(e, screenAngle = 0) {
+  let h = null; const r = Math.PI / 180;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+  else if (e.absolute && e.alpha !== null && e.beta !== null && e.gamma !== null) {
+    const a = e.alpha * r, b = e.beta * r, g = e.gamma * r; // asse alto del telefono + direzione della fotocamera, sul piano orizzontale
+    const x = -Math.cos(b) * Math.sin(a) - (Math.cos(a) * Math.sin(g) + Math.cos(g) * Math.sin(a) * Math.sin(b)), y = Math.cos(a) * Math.cos(b) - (Math.sin(a) * Math.sin(g) - Math.cos(a) * Math.cos(g) * Math.sin(b));
+    h = Math.hypot(x, y) < 0.15 ? null : Math.atan2(x, y) / r;
+  }
+  return h === null || Number.isNaN(h) ? null : (h + screenAngle + 720) % 360;
+}
+function turn(e) {
+  const h = heading(e, screen.orientation?.angle ?? 0); if (h === null) return;
+  if (head === null) head = h; else { const d = (h - head + 540) % 360 - 180; if (Math.abs(d) < 1) return; head += d * 0.25; } // non si riporta a 0-360: la freccia gira sempre dal lato corto
+  drawMe();
+}
+function drawMe() { const el = me?.getElement(); if (!el) return; const on = !!place?.gps && head !== null; el.classList.toggle('verso', on); el.firstChild.style.transform = on ? `rotate(${head}deg)` : ''; }
+function compass(on) { if (on === listening) return; listening = on; window[on ? 'addEventListener' : 'removeEventListener'](ABS, turn); if (!on) { head = null; drawMe(); } }
+async function locate() {
+  try { if (typeof DeviceOrientationEvent?.requestPermission === 'function') await DeviceOrientationEvent.requestPermission(); } catch {} // su iPhone il permesso si chiede solo dopo un tocco
+  compass(true); if (place?.gps) map.setView([place.lat, place.lon], Math.max(map.getZoom(), 10)); else locateCb?.();
+}
+export const onLocate = f => { locateCb = f; };
+
 async function create(p) {
-  map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 7.25, maxZoom: 10, maxBounds: BOX, maxBoundsViscosity: 1, zoomSnap: 0.25 }).setView([46.08, 13.1], 8);
-  map.createPane('terra').style.zIndex = 200; map.createPane('nuvole').style.zIndex = 300; map.createPane('pioggia').style.zIndex = 350; map.createPane('linee').style.zIndex = 420; map.getPane('linee').style.pointerEvents = 'none';
+  map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 7.25, maxZoom: 12, maxBounds: BOX, maxBoundsViscosity: 1, zoomSnap: 0.25 }).setView([46.08, 13.1], 8);
+  map.createPane('terra').style.zIndex = 200; map.createPane('nuvole').style.zIndex = 300; map.createPane('pioggia').style.zIndex = 350; map.createPane('linee').style.zIndex = 420; map.createPane('nomi').style.zIndex = 430; map.createPane('io').style.zIndex = 440; for (const k of ['nomi', 'io']) map.getPane(k).style.pointerEvents = 'none'; map.getPane('linee').style.pointerEvents = 'none';
   map.fitBounds([[45.55, 12.3], [46.68, 13.95]]);
-  me = L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 3, fillColor: '#1650e0', fillOpacity: 1, interactive: false }).addTo(map);
-  for (const [n, a, o] of CITIES) L.circleMarker([a, o], { radius: 3, weight: 1, color: '#10243e', fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(map).bindTooltip(n, { permanent: true, direction: n === 'Trieste' ? 'left' : 'right', className: 'city', offset: [n === 'Trieste' ? -4 : 4, 0] });
+  me = L.marker([p.lat, p.lon], { pane: 'io', interactive: false, keyboard: false, icon: L.divIcon({ className: 'me', iconSize: [44, 44], html: '<svg viewBox="-22 -22 44 44"><path class="freccia" d="M0-19 13 14 0 7-13 14Z"/><circle r="8"/></svg>' }) }).addTo(map);
+  const go = L.control({ position: 'bottomright' }); go.onAdd = () => { const b = L.DomUtil.create('button', 'dove'); b.type = 'button'; b.setAttribute('aria-label', 'Centra sulla mia posizione'); b.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>'; L.DomEvent.disableClickPropagation(b); b.onclick = locate; return b; }; go.addTo(map);
+  map.on('moveend zoomend', drawNames); fetch('data/paesi.json').then(r => r.json()).then(a => { towns = a; drawNames(); }).catch(() => {});
   L.imageOverlay('data/satellite.webp', BOX, { pane: 'terra', interactive: false }).addTo(map);
+  const near = () => { if (map.getZoom() < 9) return; map.off('zoomend', near); L.imageOverlay('data/satellite-fvg.webp', [[45.53, 12.25], [46.7, 13.98]], { pane: 'terra', interactive: false }).addTo(map); }; map.on('zoomend', near);
   const g = await (await fetch('data/confini.json')).json();
   L.geoJSON(g, { pane: 'linee', interactive: false, style: f => ({ fill: false, color: '#fff', opacity: f.properties.n === 'FVG' ? 0.95 : 0.4, weight: f.properties.n === 'FVG' ? 2 : 0.8 }) }).addTo(map);
 }
@@ -76,7 +119,7 @@ function play() {
 export async function showRadar(p) {
   place = p; if (busy) return; busy = true;
   try {
-    if (!map) { $('play').innerHTML = PLAY; await create(p); } map.invalidateSize();
+    if (!map) { $('play').innerHTML = PLAY; await create(p); } map.invalidateSize(); compass(true); drawMe();
     if ((timer || Date.now() - loadedAt < 5 * 6e4) && frames.length) return;
     const r = await fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-cache', signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('radar');
     const j = await r.json(); if (!j.radar.past.length) throw new Error('vuoto');
@@ -84,7 +127,7 @@ export async function showRadar(p) {
     loadedAt = Date.now(); frames = j.radar.past.map(f => ({ time: f.time * 1000, path: f.path, host: j.host })); $('r-range').max = frames.length - 1; show(frames.length - 1);
   } catch { if (!frames.length) $('r-note').textContent = 'Radar non raggiungibile. Riapri questa scheda per riprovare.'; } finally { busy = false; if (frames.length) arrival(); else { $('a-title').textContent = 'Stima non disponibile'; $('a-text').textContent = ''; } }
 }
-export const hideRadar = () => timer && stop();
-export const moveRadar = p => { place = p; if (!me) return; me.setLatLng([p.lat, p.lon]); if (!map.getBounds().contains([p.lat, p.lon])) map.panTo([p.lat, p.lon]); arrival(); };
+export const hideRadar = () => { timer && stop(); compass(false); };
+export const moveRadar = p => { place = p; if (!me) return; me.setLatLng([p.lat, p.lon]); drawMe(); drawNames(); if (!map.getBounds().contains([p.lat, p.lon])) map.panTo([p.lat, p.lon]); arrival(); };
 $('play').onclick = play; $('r-range').oninput = e => { timer && stop(); show(+e.target.value); };
 $('b-rain').onclick = e => { rain = !rain; e.currentTarget.setAttribute('aria-pressed', rain); show(cur); }; $('b-cloud').onclick = e => { cloud = !cloud; e.currentTarget.setAttribute('aria-pressed', cloud); show(cur); };

@@ -1,7 +1,7 @@
 import { MODELS, VARS, parse, buildDays, agreement, isNight, localHour, nearestStation, phrase, dayWords } from './forecast.js';
 import { collectNear } from './osmer.js';
 import { scena } from './scena.js';
-import { showRadar, hideRadar, moveRadar } from './radar.js';
+import { showRadar, hideRadar, moveRadar, onLocate } from './radar.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
@@ -151,6 +151,7 @@ function follow() {
   const s = S.place; if (!(s.gps || s.name === 'La mia posizione') || !navigator.geolocation) return;
   navigator.geolocation.getCurrentPosition(p => { const n = here(p); if (s === S.place && !dlg.open && Math.hypot((n.lat - s.lat) * 111, (n.lon - s.lon) * 111 * Math.cos(n.lat * Math.PI / 180)) > 1.5) pick(n); }, () => {}, { timeout: 12000, maximumAge: 3e5 });
 }
+onLocate(() => { $('places').showModal(); $('q').value = ''; list(store.get('recent') ?? []); $('gps').click(); }); // stesso percorso del tasto "Usa la mia posizione", messaggi compresi
 $('gps').onclick = () => { msg('Cerco la posizione…'); navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => { msg(''); pick(here(p)); }, () => msg('Posizione non disponibile. Controlla il permesso del browser.'), { timeout: 12000, maximumAge: 6e5 }) : msg('Questo browser non fornisce la posizione.'); };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const { go: v, day: d, hour, act } = b.dataset;
@@ -161,7 +162,7 @@ document.addEventListener('click', e => {
   else if (act === 'places') { $('q').value = ''; msg(''); list(store.get('recent') ?? []); dlg.showModal(); }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadOsmer(); follow(); if (S.view === 'radar') showRadar(S.place); } });
-setInterval(() => { if (!document.hidden && S.fc && S.days[0]?.hours[0].time !== localHour(S.fc.offset)) load(); if (!document.hidden && S.view === 'radar') showRadar(S.place); }, 6e4);
+setInterval(() => { if (!document.hidden && S.fc && S.days[0]?.hours[0].time !== localHour(S.fc.offset)) load(); if (!document.hidden && S.view === 'radar') { showRadar(S.place); follow(); } }, 6e4);
 // Schermata di apertura: un secondo e mezzo in tutto, dissolvenza compresa; un tocco la salta.
 const intro = $('intro'), closeIntro = () => { if (intro.classList.contains('via')) return; intro.classList.add('via'); setTimeout(() => intro.remove(), 350); };
 $('intro-scena').innerHTML = scena('#1c449c'); intro.onclick = closeIntro; setTimeout(closeIntro, 1000);

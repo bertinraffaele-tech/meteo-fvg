@@ -50,3 +50,11 @@ test('arrivo della pioggia', async () => {
   const sopra = f(0, 0, 5, 0); assert.ok(sopra.now); assert.ok(Math.abs(sopra.end - 30) <= 7, `fine ${sopra.end}`); assert.match(words(sopra, clock).text, /smettere tra circa/);
   const nulla = f(0, 0, 0, 0, -9); assert.equal(nulla.near, null); assert.match(words(nulla, clock).text, /150 km/);
 });
+
+test('bussola', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../public/radar.js', import.meta.url), 'utf8');
+  const heading = new Function(src.slice(src.indexOf('export function heading'), src.indexOf('function turn')).replace('export ', '') + 'return heading')();
+  const h = (alpha, beta, gamma, a) => heading({ alpha, beta, gamma, absolute: true }, a), near = (x, y) => assert.ok(Math.abs((x - y + 540) % 360 - 180) < 1, `${x} invece di ${y}`);
+  for (const b of [0, 30, 60, 90]) { near(h(0, b, 0), 0); near(h(270, b, 0), 90); near(h(90, b, 0), 270); }
+  near(h(0, 0, 0, 90), 90); near(heading({ webkitCompassHeading: 200 }), 200); assert.equal(heading({ alpha: 10, beta: 0, gamma: 0, absolute: false }), null);
+});
