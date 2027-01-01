@@ -20,7 +20,15 @@ async function arrival() {
 }
 
 // Nomi dei paesi: più si ingrandisce più ne compaiono, senza sovrapporsi. Righe: [nome, lat, lon, zoom minimo], in ordine di importanza.
-let towns = [], names = null;
+let towns = [], names = null; const nameFiles = new Set();
+async function addNames(u) {
+  if (nameFiles.has(u)) return; nameFiles.add(u);
+  try { const r = await fetch(u); if (!r.ok) return; const l = await r.json(); towns = towns.concat(l).sort((a, b) => a[3] - b[3]); drawNames(); } catch { nameFiles.delete(u); }
+}
+function needNames() { // fuori dal Nord-Est i paesi arrivano a riquadri di 10 gradi, solo quando si guarda lì
+  if (map.getZoom() < 7.9) return; const b = map.getBounds();
+  for (let x = Math.floor(b.getWest() / 10); x <= Math.floor(b.getEast() / 10); x++) for (let y = Math.floor(b.getSouth() / 10); y <= Math.floor(b.getNorth() / 10); y++) addNames(`data/mondo/${x}_${y}.json`);
+}
 function drawNames() {
   names?.remove(); names = L.layerGroup().addTo(map); const z = map.getZoom(), b = map.getBounds(), s = map.getSize(), m = map.latLngToContainerPoint(me.getLatLng()); let n = 0;
   const used = [[0, 0, s.x, 66], [s.x - 66, s.y - 66, s.x, s.y], [m.x - 15, m.y - 15, m.x + 15, m.y + 15]]; // spazio dei tasti e della freccia
@@ -62,31 +70,37 @@ async function locate() {
 export const onLocate = f => { locateCb = f; };
 
 async function create(p) {
-  map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 7.25, maxZoom: 12, maxBounds: BOX, maxBoundsViscosity: 1, zoomSnap: 0.25 }).setView([46.08, 13.1], 8);
+  map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 4, maxZoom: 12, maxBounds: [[-75, -180], [80, 180]], maxBoundsViscosity: 1, zoomSnap: 0.25 }).setView([46.08, 13.1], 8);
   map.createPane('terra').style.zIndex = 200; map.createPane('nuvole').style.zIndex = 300; map.createPane('pioggia').style.zIndex = 350; map.createPane('linee').style.zIndex = 420; map.createPane('nomi').style.zIndex = 430; map.createPane('io').style.zIndex = 440; for (const k of ['nomi', 'io']) map.getPane(k).style.pointerEvents = 'none'; map.getPane('linee').style.pointerEvents = 'none';
-  map.fitBounds([[45.55, 12.3], [46.68, 13.95]]);
+  const FVG = L.latLngBounds([45.55, 12.3], [46.68, 13.95]); FVG.contains([p.lat, p.lon]) ? map.fitBounds(FVG) : map.setView([p.lat, p.lon], 8.5);
   me = L.marker([p.lat, p.lon], { pane: 'io', interactive: false, keyboard: false, icon: L.divIcon({ className: 'me', iconSize: [44, 44], html: '<svg viewBox="-22 -22 44 44"><path class="freccia" d="M0-19 13 14 0 7-13 14Z"/><circle r="8"/></svg>' }) }).addTo(map);
   const go = L.control({ position: 'bottomright' }); go.onAdd = () => { const b = L.DomUtil.create('button', 'dove'); b.type = 'button'; b.setAttribute('aria-label', 'Centra sulla mia posizione'); b.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>'; L.DomEvent.disableClickPropagation(b); b.onclick = locate; return b; }; go.addTo(map);
-  map.on('moveend zoomend', drawNames); fetch('data/paesi.json').then(r => r.json()).then(a => { towns = a; drawNames(); }).catch(() => {});
+  map.on('moveend zoomend', () => { needNames(); drawNames(); }); addNames('data/paesi.json'); addNames('data/mondo/citta.json'); needNames();
   L.imageOverlay('data/satellite.webp', BOX, { pane: 'terra', interactive: false }).addTo(map);
-  const near = () => { if (map.getZoom() < 9) return; map.off('zoomend', near); L.imageOverlay('data/satellite-fvg.webp', [[45.53, 12.25], [46.7, 13.98]], { pane: 'terra', interactive: false }).addTo(map); }; map.on('zoomend', near);
+  L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg', { pane: 'terra', maxNativeZoom: 13, className: 'foto' }).addTo(map); // sotto resta la foto del Nord-Est, che funziona anche senza rete
+  fetch('data/mondo/confini.json').then(r => r.json()).then(g => L.geoJSON(g, { pane: 'linee', interactive: false, style: { color: '#fff', opacity: 0.4, weight: 0.8 } }).addTo(map)).catch(() => {});
   const g = await (await fetch('data/confini.json')).json();
   L.geoJSON(g, { pane: 'linee', interactive: false, style: f => ({ fill: false, color: '#fff', opacity: f.properties.n === 'FVG' ? 0.95 : 0.4, weight: f.properties.n === 'FVG' ? 2 : 0.8 }) }).addTo(map);
 }
-// L'infrarosso è in scala di grigi (chiaro = nube alta e fredda): il grigio diventa trasparenza.
-async function cloudImage(t) {
-  const a = L.CRS.EPSG3857.project(BOX.getSouthWest()), b = L.CRS.EPSG3857.project(BOX.getNorthEast()), w = 640, h = Math.round(w * (b.y - a.y) / (b.x - a.x));
-  const r = await fetch('https://view.eumetsat.int/geoserver/wms?' + new URLSearchParams({ service: 'WMS', version: '1.3.0', request: 'GetMap', layers: 'mtg_fd:ir105_hrfi', styles: '', crs: 'EPSG:3857', bbox: [a.x, a.y, b.x, b.y].join(), width: w, height: h, format: 'image/png', time: new Date(t).toISOString() }), { signal: AbortSignal.timeout(20000) });
-  if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) throw new Error('satellite');
-  const bmp = await createImageBitmap(await r.blob()), c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d', { willReadFrequently: true });
-  x.drawImage(bmp, 0, 0); const d = x.getImageData(0, 0, w, h), q = d.data;
-  for (let i = 0; i < q.length; i += 4) { const v = Math.min(1, Math.max(0, (q[i] - 85) / 130)); q[i] = 240; q[i + 1] = 245; q[i + 2] = 250; q[i + 3] = v * 215; }
-  x.putImageData(d, 0, 0); return c.toDataURL();
-}
+// Nuvole: l'infrarosso è in scala di grigi (chiaro = nube alta e fredda), il grigio diventa trasparenza. Il satellite vede Europa, Africa e dintorni.
+const seen = (lat, lon) => Math.hypot(lat, lon) < 68, HALF = 20037508.342789;
+const Cloud = L.GridLayer.extend({ createTile(c, done) {
+  const k = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }), z = c.z - 1, s = 2 * HALF / 2 ** z, x0 = -HALF + c.x * s, y1 = HALF - c.y * s, m = L.CRS.EPSG3857.unproject(L.point(x0 + s / 2, y1 - s / 2));
+  if (!seen(m.lat, m.lng)) { setTimeout(() => done(null, k)); return k; }
+  (async () => {
+    const r = await fetch('https://view.eumetsat.int/geoserver/wms?' + new URLSearchParams({ service: 'WMS', version: '1.3.0', request: 'GetMap', layers: 'mtg_fd:ir105_hrfi', styles: '', crs: 'EPSG:3857', bbox: [x0, y1 - s, x0 + s, y1].join(), width: 512, height: 512, format: 'image/png', time: new Date(this.options.time).toISOString() }), { signal: AbortSignal.timeout(20000) });
+    if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) throw new Error('satellite');
+    const g = k.getContext('2d', { willReadFrequently: true }); g.drawImage(await createImageBitmap(await r.blob()), 0, 0); const d = g.getImageData(0, 0, 512, 512), q = d.data;
+    for (let i = 0; i < q.length; i += 4) { const v = q[i + 3] ? Math.min(1, Math.max(0, (q[i] - 85) / 130)) : 0; q[i] = 240; q[i + 1] = 245; q[i + 2] = 250; q[i + 3] = v * 215; }
+    g.putImageData(d, 0, 0);
+  })().then(() => done(null, k), e => done(e, k));
+  return k;
+} });
 const cloudTime = f => Math.floor(Math.min(f.time, loadedAt - 30 * 6e4) / 6e5) * 6e5;
 function needCloud(f) {
-  const t = cloudTime(f); if (clouds.has(t)) return; clouds.set(t, null);
-  cloudImage(t).then(u => { if (!map) return; clouds.set(t, L.imageOverlay(u, BOX, { pane: 'nuvole', opacity: 0, interactive: false }).addTo(map)); show(cur); }).catch(() => { clouds.set(t, 'err'); show(cur); });
+  const t = cloudTime(f); if (clouds.has(t)) return;
+  const l = new Cloud({ time: t, pane: 'nuvole', tileSize: 512, minNativeZoom: 3, maxNativeZoom: 7, opacity: 0, updateWhenZooming: false }); l.stato = 'carico'; clouds.set(t, l);
+  l.on('load', () => { if (l.stato === 'carico') l.stato = 'ok'; show(cur); }).on('tileerror', () => { l.stato = 'err'; }).on('loading', () => { l.stato = 'carico'; }); l.addTo(map);
 }
 // Tessere radar senza il velo semitrasparente (echi deboli che di solito non arrivano a terra)
 const Rain = L.GridLayer.extend({ createTile(c, done) {
@@ -101,13 +115,13 @@ const Rain = L.GridLayer.extend({ createTile(c, done) {
 } });
 function show(i) {
   if (!frames.length) return; cur = i; const f = frames[i], ct = cloudTime(f);
-  if (!f.layer) f.layer = new Rain({ base: f.host + f.path, pane: 'pioggia', tileSize: 512, minNativeZoom: 6, maxNativeZoom: 8, opacity: 0, updateWhenZooming: false }).addTo(map);
+  if (!f.layer) f.layer = new Rain({ base: f.host + f.path, pane: 'pioggia', tileSize: 512, minNativeZoom: 3, maxNativeZoom: 8, opacity: 0, updateWhenZooming: false }).addTo(map);
   frames.forEach((x, j) => x.layer?.setOpacity(j === i && rain ? 0.8 : 0));
   if (cloud) needCloud(f);
-  for (const [t, l] of clouds) if (l && l !== 'err') l.setOpacity(cloud && t === ct ? 1 : 0);
+  for (const [t, l] of clouds) l.setOpacity(cloud && t === ct ? 1 : 0);
   $('r-range').value = i; $('r-time').textContent = HR(f.time);
   const ago = Math.max(0, Math.round((Date.now() - f.time) / 6e4)), c = clouds.get(ct);
-  $('r-note').textContent = `${ago === 1 ? '1 minuto' : `${ago} minuti`} fa${cloud ? c === 'err' ? '. Nuvole non disponibili' : c ? `. Nuvole delle ${HR(ct)}` : '. Carico le nuvole…' : ''}`;
+  $('r-note').textContent = `${ago === 1 ? '1 minuto' : `${ago} minuti`} fa${cloud ? !seen(map.getCenter().lat, map.getCenter().lng) ? '. Nuvole non disponibili in questa zona' : c?.stato === 'err' ? '. Nuvole non disponibili' : c?.stato === 'ok' ? `. Nuvole delle ${HR(ct)}` : '. Carico le nuvole…' : ''}`;
 }
 function stop() { clearInterval(timer); timer = null; $('play').innerHTML = PLAY; $('play').setAttribute('aria-label', 'Avvia animazione'); }
 function play() {
@@ -123,11 +137,11 @@ export async function showRadar(p) {
     if ((timer || Date.now() - loadedAt < 5 * 6e4) && frames.length) return;
     const r = await fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-cache', signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('radar');
     const j = await r.json(); if (!j.radar.past.length) throw new Error('vuoto');
-    stop(); frames.forEach(f => f.layer?.remove()); clouds.forEach(l => l && l !== 'err' && l.remove()); clouds.clear();
+    stop(); frames.forEach(f => f.layer?.remove()); clouds.forEach(l => l.remove()); clouds.clear();
     loadedAt = Date.now(); frames = j.radar.past.map(f => ({ time: f.time * 1000, path: f.path, host: j.host })); $('r-range').max = frames.length - 1; show(frames.length - 1);
   } catch { if (!frames.length) $('r-note').textContent = 'Radar non raggiungibile. Riapri questa scheda per riprovare.'; } finally { busy = false; if (frames.length) arrival(); else { $('a-title').textContent = 'Stima non disponibile'; $('a-text').textContent = ''; } }
 }
 export const hideRadar = () => { timer && stop(); compass(false); };
-export const moveRadar = p => { place = p; if (!me) return; me.setLatLng([p.lat, p.lon]); drawMe(); drawNames(); if (!map.getBounds().contains([p.lat, p.lon])) map.panTo([p.lat, p.lon]); arrival(); };
+export const moveRadar = p => { place = p; if (!me) return; me.setLatLng([p.lat, p.lon]); drawMe(); drawNames(); if (!map.getBounds().contains([p.lat, p.lon])) map.setView([p.lat, p.lon], Math.max(8.5, Math.min(map.getZoom(), 10)), { animate: false }); arrival(); };
 $('play').onclick = play; $('r-range').oninput = e => { timer && stop(); show(+e.target.value); };
 $('b-rain').onclick = e => { rain = !rain; e.currentTarget.setAttribute('aria-pressed', rain); show(cur); }; $('b-cloud').onclick = e => { cloud = !cloud; e.currentTarget.setAttribute('aria-pressed', cloud); show(cur); };

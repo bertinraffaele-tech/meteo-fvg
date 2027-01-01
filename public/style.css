@@ -69,3 +69,4 @@ dialog{width:min(100%,560px);max-width:none;height:100%;max-height:none;margin:0
 @media(prefers-reduced-motion:reduce){.cade,.versa{animation:none}}
 .strip.dry button{height:130px}.strip.dry .curve{height:130px}
 .fid{padding:14px 20px;border-top:1px solid var(--line);font-size:16px;font-weight:700}.fid:empty{display:none}
+.foto{filter:brightness(1.35) contrast(.82)}

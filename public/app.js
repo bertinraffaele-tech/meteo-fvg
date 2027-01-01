@@ -132,13 +132,24 @@ async function loadOsmer() {
 const dlg = $('places'), msg = t => { $('p-msg').textContent = t; };
 function pick(p) { S.place = { name: p.name, lat: p.lat, lon: p.lon, gps: p.gps }; store.set('place', S.place); store.set('recent', [p, ...(store.get('recent') ?? []).filter(x => x.name !== p.name)].slice(0, 6)); Object.assign(S, { fc: null, days: [], at: 0, date: null, time: null }); dlg.close(); moveRadar(S.place); load(); if (ANDROID) loadOsmer(); }
 function list(a) { $('results').innerHTML = a.map((p, i) => `<li><button data-i="${i}">${esc(p.name)}<small>${esc(p.sub ?? '')}</small></button></li>`).join(''); $('results').onclick = e => { const b = e.target.closest('button'); if (b) pick(a[+b.dataset.i]); }; }
-let timer, seq = 0;
+let timer, seq = 0, own = null;
+// Al servizio di ricerca mancano alcuni comuni (per esempio Castelnovo del Friuli): si guarda anche nell'elenco della mappa.
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'-]/g, ' ').toLowerCase().trim();
+async function ownTowns(q) {
+  try {
+    own ??= Promise.all(['data/paesi.json', 'data/mondo/citta.json'].map(async u => (await fetch(u)).json()));
+    const [near, far] = await own, k = plain(q), hit = (l, n) => [...l.filter(c => plain(c[0]) === k), ...(k.length > 2 ? l.filter(c => plain(c[0]) !== k && plain(c[0]).startsWith(k)) : [])].slice(0, n);
+    return [...hit(near, 4), ...hit(far, 2)].map(c => ({ name: c[0], lat: c[1], lon: c[2], sub: '', pop: c[3] <= 7 ? 1e5 : c[3] <= 9 ? 8000 : 1000, it: near.includes(c) }));
+  } catch { own = null; return []; }
+}
 async function search() {
   const q = $('q').value.trim(), n = ++seq; if (q.length < 2) { msg(''); list(store.get('recent') ?? []); return; }
   try {
-    const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: q, count: 10, language: 'it' })); if (!r.ok) throw 0;
+    const mine = ownTowns(q), r = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: q, count: 20, language: 'it' })); if (!r.ok) throw 0;
     const j = await r.json(); if (n !== seq) return;
-    const a = (j.results ?? []).sort((x, y) => (y.country_code === 'IT') - (x.country_code === 'IT')).map(x => ({ name: x.name, lat: x.latitude, lon: x.longitude, sub: [x.admin3 !== x.name && x.admin3, x.admin2, x.admin1, x.country].filter(Boolean).join(', ') }));
+    const found = (j.results ?? []).filter(x => !x.feature_code || x.feature_code.startsWith('PPL') || x.feature_code === 'ADM3').map(x => ({ name: x.name, lat: x.latitude, lon: x.longitude, pop: x.population ?? 0, it: x.country_code === 'IT', sub: [x.admin3 !== x.name && x.admin3, x.admin2, x.admin1, x.country].filter(Boolean).join(', ') }));
+    const extra = (await mine).filter(c => !found.some(f => Math.hypot(f.lat - c.lat, f.lon - c.lon) < 0.06)); if (n !== seq) return;
+    const score = x => (plain(x.name) === plain(q) ? 5 : 0) + Math.log10(x.pop + 10) + (x.it ? 2.5 : 0), a = [...found, ...extra].sort((x, y) => score(y) - score(x)).slice(0, 10).map(({ name, lat, lon, sub }) => ({ name, lat, lon, sub }));
     msg(a.length ? '' : 'Nessuna località trovata.'); list(a);
   } catch { if (n === seq) msg('Ricerca non riuscita. Controlla la connessione.'); }
 }
