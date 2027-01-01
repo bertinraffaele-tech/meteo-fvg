@@ -82,16 +82,40 @@ async function create(p) {
   const g = await (await fetch('data/confini.json')).json();
   L.geoJSON(g, { pane: 'linee', interactive: false, style: f => ({ fill: false, color: '#fff', opacity: f.properties.n === 'FVG' ? 0.95 : 0.4, weight: f.properties.n === 'FVG' ? 2 : 0.8 }) }).addTo(map);
 }
-// Nuvole: l'infrarosso è in scala di grigi (chiaro = nube alta e fredda), il grigio diventa trasparenza. Il satellite vede Europa, Africa e dintorni.
-const seen = (lat, lon) => Math.hypot(lat, lon) < 68, HALF = 20037508.342789;
+// Nuvole da due prodotti EUMETSAT. La maschera (c'è nuvola o no, giorno e notte) vede anche quelle basse e non le confonde con la neve;
+// il dettaglio viene di giorno dalle immagini visibili, di notte dall'infrarosso. Da solo l'infrarosso perde quasi tutte le nuvole basse.
+// I satelliti coprono Europa, Africa e dintorni.
+const seen = (lat, lon) => Math.hypot(lat, lon) < 68, HALF = 20037508.342789, Q = 15 * 6e4;
+export const sunHeight = (t, lat, lon) => { // seno dell'altezza del sole, approssimato
+  const r = Math.PI / 180, d = t / 864e5 + 2440587.5 - 2451545, g = (357.529 + 0.98560028 * d) * r, l = (280.459 + 0.98564736 * d + 1.915 * Math.sin(g)) * r, e = 23.439 * r;
+  const h = (280.46061837 + 360.98564736629 * d + lon) * r - Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)), s = Math.sin(e) * Math.sin(l);
+  return Math.sin(lat * r) * s + Math.cos(lat * r) * Math.sqrt(1 - s * s) * Math.cos(h);
+};
+// Opacità della nuvola: m = copertura 0-1, q = pixel del dettaglio
+export const cloudAlpha = (m, r, g, b, sun) => {
+  const tex = sun > 0.1 ? Math.max(Math.min(g, b), r) / 255 / Math.min(1, 0.35 + sun * 1.2) : (r - 70) / 130;
+  return 255 * m * (0.44 + 0.42 * Math.min(1, Math.max(0, tex)));
+};
+async function wms(layer, time, x0, y0, x1, y1, size) {
+  const r = await fetch('https://view.eumetsat.int/geoserver/wms?' + new URLSearchParams({ service: 'WMS', version: '1.3.0', request: 'GetMap', layers: layer, styles: '', crs: 'EPSG:3857', bbox: [x0, y0, x1, y1].join(), width: size, height: size, format: 'image/png', transparent: 'true', time: new Date(time).toISOString() }), { signal: AbortSignal.timeout(20000) });
+  if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) throw new Error('satellite');
+  const c = Object.assign(document.createElement('canvas'), { width: size, height: size }), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(await createImageBitmap(await r.blob()), 0, 0); return { c, g, d: g.getImageData(0, 0, size, size) };
+}
 const Cloud = L.GridLayer.extend({ createTile(c, done) {
-  const k = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }), z = c.z - 1, s = 2 * HALF / 2 ** z, x0 = -HALF + c.x * s, y1 = HALF - c.y * s, m = L.CRS.EPSG3857.unproject(L.point(x0 + s / 2, y1 - s / 2));
-  if (!seen(m.lat, m.lng)) { setTimeout(() => done(null, k)); return k; }
+  const k = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }), z = c.z - 1, s = 2 * HALF / 2 ** z, x0 = -HALF + c.x * s, y1 = HALF - c.y * s, m = L.CRS.EPSG3857.unproject(L.point(x0 + s / 2, y1 - s / 2)), t = this.options.time;
+  if (Math.hypot(m.lat, m.lng) > 85) { setTimeout(() => done(null, k)); return k; }
   (async () => {
-    const r = await fetch('https://view.eumetsat.int/geoserver/wms?' + new URLSearchParams({ service: 'WMS', version: '1.3.0', request: 'GetMap', layers: 'mtg_fd:ir105_hrfi', styles: '', crs: 'EPSG:3857', bbox: [x0, y1 - s, x0 + s, y1].join(), width: 512, height: 512, format: 'image/png', time: new Date(this.options.time).toISOString() }), { signal: AbortSignal.timeout(20000) });
-    if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) throw new Error('satellite');
-    const g = k.getContext('2d', { willReadFrequently: true }); g.drawImage(await createImageBitmap(await r.blob()), 0, 0); const d = g.getImageData(0, 0, 512, 512), q = d.data;
-    for (let i = 0; i < q.length; i += 4) { const v = q[i + 3] ? Math.min(1, Math.max(0, (q[i] - 85) / 130)) : 0; q[i] = 240; q[i + 1] = 245; q[i + 2] = 250; q[i + 3] = v * 215; }
+    const sun = sunHeight(t, m.lat, m.lng), n = 128, e = s / n * 2; // un bordo di 2 punti evita le cuciture fra i riquadri quando la maschera si ammorbidisce
+    const [mask, det] = await Promise.all([wms('msg_fes:clm', Math.floor(t / Q) * Q, x0 - e, y1 - s - e, x0 + s + e, y1 + e, n + 4), wms(sun > 0.1 ? 'mtg_fd:rgb_cloudtype' : 'mtg_fd:ir105_hrfi', t, x0, y1 - s, x0 + s, y1, 512)]);
+    const p = mask.d.data; const w = n + 4, on = new Uint8Array(w * w);
+    for (let i = 0; i < on.length; i++) { const o = i * 4; on[i] = p[o + 3] && p[o] > 200 && p[o + 1] > 200 && p[o + 2] > 200 ? 1 : 0; }
+    for (let y = 1; y < w - 1; y++) for (let x = 1; x < w - 1; x++) { // media con i punti vicini: bordi morbidi invece dei quadretti
+      let v = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) v += on[(y + j) * w + x + i] * (2 - Math.abs(i)) * (2 - Math.abs(j)); p[(y * w + x) * 4 + 3] = v / 16 * 255;
+    }
+    mask.g.putImageData(mask.d, 0, 0);
+    const g = k.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(mask.c, 2, 2, n, n, 0, 0, 512, 512);
+    const d = g.getImageData(0, 0, 512, 512), q = d.data, f = det.d.data;
+    for (let i = 0; i < q.length; i += 4) { const a = cloudAlpha(q[i + 3] / 255, f[i], f[i + 1], f[i + 2], sun); q[i] = 240; q[i + 1] = 245; q[i + 2] = 250; q[i + 3] = a; }
     g.putImageData(d, 0, 0);
   })().then(() => done(null, k), e => done(e, k));
   return k;

@@ -58,3 +58,10 @@ test('bussola', async () => {
   for (const b of [0, 30, 60, 90]) { near(h(0, b, 0), 0); near(h(270, b, 0), 90); near(h(90, b, 0), 270); }
   near(h(0, 0, 0, 90), 90); near(heading({ webkitCompassHeading: 200 }), 200); assert.equal(heading({ alpha: 10, beta: 0, gamma: 0, absolute: false }), null);
 });
+
+test('altezza del sole', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../public/radar.js', import.meta.url), 'utf8');
+  const sun = new Function(src.slice(src.indexOf('export const sunHeight'), src.indexOf('// Opacità della nuvola')).replace('export const', 'return') )();
+  const deg = (...a) => Math.asin(sun(...a)) * 180 / Math.PI;
+  assert.ok(Math.abs(deg(Date.UTC(2027, 5, 21, 11, 10), 46, 13.2) - 67.4) < 1.5); assert.ok(Math.abs(deg(Date.UTC(2027, 0, 1, 11, 11), 46, 13.2) - 21) < 1.5); assert.ok(deg(Date.UTC(2027, 0, 1, 23), 46, 13.2) < -50);
+});
