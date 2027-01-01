@@ -22,9 +22,9 @@ export function parseStation(xml, s) {
   return { ...s, ora: `${iso(o[1], '/')}T${o[2]}:${o[3]}Z`, t, mm: num(tag(m, 'rr')), hum: num(tag(m, 'rh')), wind: num(tag(m, 'v10')), cielo: num(tag(m, 'cloudiness')) };
 }
 export const bulletinPaths = html => [...new Set([...html.matchAll(/xml\/previsioni\/PW\d{8}\.xml/g)].map(m => m[0]))].sort().slice(-2);
-// Nell'app Android il percorso /osmer/ viene inoltrato al sito OSMER; servono solo le stazioni vicine.
+// Nell'app Android gli indirizzi sotto app.meteofvg.invalid/osmer/ vengono inoltrati al sito OSMER dal telefono; servono solo le stazioni vicine.
 export async function collectNear(lat, lon) {
-  const get = async p => { const r = await fetch('/osmer/' + p, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error(p); return r.text(); };
+  const get = async p => { const r = await fetch('https://app.meteofvg.invalid/osmer/' + p, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error(p); return r.text(); };
   const lista = await (await fetch('data/stazioni.json')).json(), km = s => Math.hypot((s.lat - lat) * 111, (s.lon - lon) * 77);
   const near = lista.filter(s => km(s) < 12).sort((x, y) => km(x) - km(y)).slice(0, 5), ok = a => a.filter(x => x.status === 'fulfilled' && x.value).map(x => x.value);
   const [b, s] = await Promise.all([get('').then(h => Promise.allSettled(bulletinPaths(h).map(async p => parseBulletin(await get(p))))).catch(() => []), Promise.allSettled(near.map(async x => parseStation(await get(`xml/stazioni/${x.id}.xml`), x)))]);

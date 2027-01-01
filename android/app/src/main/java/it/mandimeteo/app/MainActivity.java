@@ -17,7 +17,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Map;
 
-/** Mostra l'app web pubblicata, così si aggiorna da sola; se non si carica usa la copia contenuta nell'APK, a cui fa leggere i dati OSMER. */
+/** Mostra l'app web pubblicata, così si aggiorna da sola; se non si carica usa la copia contenuta nell'APK. I dati OSMER li legge sempre il telefono, senza passare da GitHub. */
 public class MainActivity extends Activity {
   // Dominio riservato (.invalid): non esiste in rete, risponde solo questa app.
   static final String HOST = "app.meteofvg.invalid", ORIGIN = "https://" + HOST + "/", OSMER = "https://dev.meteo.fvg.it/",
@@ -44,6 +44,11 @@ public class MainActivity extends Activity {
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setGeolocationEnabled(true);
     s.setAllowFileAccess(false); s.setAllowContentAccess(false);
+    // Dice alla pagina che si trova nell'APK e quindi può chiedere i dati OSMER a ORIGIN/osmer/.
+    web.addJavascriptInterface(new Object() { @JavascriptInterface public int versione() { return 2; } }, "MandiAPK");
+    ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+      @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) { return HOST.equals(r.getUrl().getHost()) ? serve(r.getUrl()) : null; }
+    });
     web.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return HOST.equals(r.getUrl().getHost()) ? serve(r.getUrl()) : null; }
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -82,7 +87,7 @@ public class MainActivity extends Activity {
         HttpURLConnection c = (HttpURLConnection) new URL(OSMER + p).openConnection();
         c.setConnectTimeout(12000); c.setReadTimeout(12000);
         if (c.getResponseCode() != 200) { c.disconnect(); return error(502); }
-        return new WebResourceResponse("text/plain", "utf-8", c.getInputStream());
+        return new WebResourceResponse("text/plain", "utf-8", 200, "OK", Map.of("Access-Control-Allow-Origin", "*", "Cache-Control", "no-store"), c.getInputStream());
       }
       if (path.isEmpty()) path = "index.html";
       String type = TYPES.getOrDefault(path.substring(path.lastIndexOf('.') + 1), "application/octet-stream");

@@ -96,7 +96,7 @@ function drawFrase() {
 <div class="axis"><span>Ora</span>${[4, 8].filter(i => p.hours[i]).map(i => `<span style="left:${i / p.hours.length * 100}%">${p.hours[i].time.slice(11)}</span>`).join('')}</div>` : ''}
 <p class="trust">${p.trust}${rained}</p>
 <ul>${S.days.slice(1).map((d, i) => `<li><button data-day="${d.date}" data-open="1"><b>${i ? cap(fmt(d.date, { weekday: 'long' })) : 'Domani'}</b><span>${dayWords(d)}</span>${amount(d) ? `<em>${esc(amount(d))}</em>` : ''}<b>${r0(d.max)}°</b></button></li>`).join('')}</ul>
-<button class="classic" data-day="${S.days[0].date}" data-open="1">Vedi ora per ora</button><p class="cred">Stima da modelli tramite <a href="https://open-meteo.com/">Open-Meteo</a>. Misure <a href="https://www.meteo.fvg.it/">ARPA FVG</a>. Per le allerte segui la Protezione Civile.</p></div>`;
+<button class="classic" data-day="${S.days[0].date}" data-open="1">Vedi ora per ora</button><p class="cred">Stima da modelli tramite <a href="https://open-meteo.com/">Open-Meteo</a>. Misure <a href="https://www.meteo.fvg.it/">ARPA FVG</a>${S.osmer?.diretto ? ', lette direttamente dal telefono' : ''}. Per le allerte segui la Protezione Civile.</p></div>`;
   el.scrollTop = scr;
 }
 function draw() { $('a-place').innerHTML = title(S.place); drawFrase(); drawOggi(); }
@@ -127,13 +127,13 @@ async function load(force) {
   }
   draw();
 }
-const ANDROID = location.hostname === 'app.meteofvg.invalid';
+const COPY = location.hostname === 'app.meteofvg.invalid', ANDROID = COPY || !!window.MandiAPK; // COPY: copia dentro l'APK; ANDROID: nell'APK, anche con la versione online
 async function loadOsmer() {
   const p = S.place;
   try {
     let o;
-    if (ANDROID) { S.osmer ??= store.get('osmer'); o = await collectNear(p.lat, p.lon); store.set('osmer', o); }
-    else { const r = await fetch('data/osmer.json', { cache: 'no-cache' }); if (!r.ok) return; o = await r.json(); }
+    if (ANDROID) try { S.osmer ??= store.get('osmer'); o = await collectNear(p.lat, p.lon); o.diretto = true; store.set('osmer', o); } catch (e) { if (COPY) throw e; } // se OSMER non risponde: dati pubblicati
+    if (!o) { const r = await fetch('data/osmer.json', { cache: 'no-cache' }); if (!r.ok) return; o = await r.json(); }
     if (p === S.place) { S.osmer = o; draw(); }
   } catch { draw(); }
 }
@@ -188,4 +188,4 @@ let left = 0; // dopo mezz'ora in secondo piano il ritorno vale come una nuova a
 document.addEventListener('visibilitychange', () => { if (document.hidden) left = Date.now(); else { load(); loadOsmer(); follow(left && Date.now() - left > 18e5); if (S.view === 'radar') showRadar(S.place); } });
 setInterval(() => { if (!document.hidden && S.fc && S.days[0]?.hours[0].time !== localHour(S.fc.offset)) load(); if (!document.hidden && S.view === 'radar') { showRadar(S.place); follow(); } }, 6e4);
 load(); loadOsmer(); follow(true);
-if (!ANDROID && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!COPY && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
