@@ -33,7 +33,7 @@ export function parse(json) {
     const get = v => h[`${v}_${m.id}`] ?? [];
     const [t, p, s, w, c, u, f] = VARS.map(get);
     data[m.id] = h.time.map((_, i) => (typeof t[i] !== 'number' || typeof p[i] !== 'number') ? null
-      : { temp: t[i], mm: p[i], kind: kindOf(w[i], p[i], s[i] ?? 0, c[i]), hum: u[i], wind: f[i] });
+      : { temp: t[i], mm: p[i], snow: s[i] ?? 0, kind: kindOf(w[i], p[i], s[i] ?? 0, c[i]), hum: u[i], wind: f[i] });
   }
   return { hours: h.time, data, offset: json.utc_offset_seconds, elevation: json.elevation };
 }
@@ -64,7 +64,7 @@ export function combine(cells) {
     kind = fog ? 'f' : o[r[Math.floor(r.length / 2)]];
   }
   const ts = cells.map(c => c.temp);
-  return { temp: mean(ts), spread: Math.max(...ts) - Math.min(...ts), mm: mean(cells.map(c => c.mm)), kind,
+  return { temp: mean(ts), spread: Math.max(...ts) - Math.min(...ts), mm: mean(cells.map(c => c.mm)), snow: mean(cells.map(c => c.snow ?? 0)), kind,
     label: LABEL[kind], wet: wet.length, of: cells.length, hum: mean(nums(cells.map(c => c.hum))), wind: mean(nums(cells.map(c => c.wind))) };
 }
 
@@ -79,9 +79,10 @@ export function buildDays(fc, now = Date.now()) {
     const hour = i => { const cells = models.map(m => fc.data[m.id][i]); return { time: fc.hours[i], cells, est: cells.every(Boolean) ? combine(cells) : null }; };
     const full = all.map(hour).filter(h => h.est), hours = full.filter(h => h.time >= cur);
     const ts = full.map(h => h.est.temp), day = hours.filter(h => +h.time.slice(11, 13) >= 7 && +h.time.slice(11, 13) <= 21), use = day.length ? day : hours;
-    const wet = use.filter(h => 'rnt'.includes(h.est.kind)), pool = wet.length >= Math.min(3, use.length) ? wet : use.filter(h => !wet.includes(h));
+    const wet = use.filter(h => 'rnt'.includes(h.est.kind)), sum = a => a.reduce((q, h) => q + h.est.mm, 0), pool = wet.length >= Math.min(3, use.length) || (wet.length && sum(use) >= 5) ? wet : use.filter(h => !wet.includes(h));
     const count = {}; for (const h of pool.length ? pool : use) count[h.est.kind] = (count[h.est.kind] ?? 0) + 1;
-    days.push({ date, models, hours, max: Math.max(...ts), min: Math.min(...ts), mm: hours.reduce((q, h) => q + h.est.mm, 0),
+    const dark = hours.filter(h => !use.includes(h)), dn = dark.filter(h => 'rnt'.includes(h.est.kind));
+    days.push({ date, night: sum(dark) > sum(use) && dn.length ? (dn.filter(h => h.est.kind === 'n').length * 2 > dn.length ? 'n' : 'r') : '', models, hours, max: Math.max(...ts), min: Math.min(...ts), mm: hours.reduce((q, h) => q + h.est.mm, 0), snow: hours.reduce((q, h) => q + h.est.snow, 0),
       kind: Object.entries(count).sort((a, b) => b[1] - a[1])[0][0], isToday: date === cur.slice(0, 10) });
   }
   return days;
@@ -147,4 +148,10 @@ export function phrase(days, size = 12) {
   const trust = agreement(hs);
   return { text, temp, trust, kind, hours: hs };
 }
-export const dayWords = d => d.kind === 'r' && d.mm >= 15 ? 'molta pioggia' : { s: 'sereno', v: 'poco nuvoloso', c: d.mm >= 1 ? 'nuvoloso, qualche goccia' : 'nuvoloso', f: 'nebbia', r: 'pioggia', n: 'neve', t: 'temporali' }[d.kind];
+// Quantità in tutto: centimetri se è soprattutto neve, altrimenti millimetri. Sotto 1 si dice solo se il tempo è da pioggia; niente se è asciutto.
+export function amount({ kind: k, night, mm, snow }) {
+  const kind = 'svcf'.includes(k) && night ? night : k, v = kind === 'n' ? snow : mm, u = kind === 'n' ? 'cm' : 'mm';
+  return v >= 1 ? `${Math.round(v)} ${u}` : 'rnt'.includes(kind) && mm >= 0.05 ? `<1 ${u}` : '';
+}
+// Il tempo del giorno è quello fra le 7 e le 21; se la pioggia cade soprattutto fuori da quelle ore lo si dice.
+export const dayWords = d => d.kind === 'r' && d.mm >= 15 ? 'molta pioggia' : 'svcf'.includes(d.kind) && d.mm >= 1 ? (d.night ? `${d.night === 'n' ? 'neve' : 'pioggia'} di notte` : 'qualche goccia') : { s: 'sereno', v: 'poco nuvoloso', c: 'nuvoloso', f: 'nebbia', r: 'pioggia', n: 'neve', t: 'temporali' }[d.kind];

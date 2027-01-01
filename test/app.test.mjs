@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, buildDays, combine, kindOf, isNight, nearestStation, agreement, phrase, gradi } from '../public/forecast.js';
+import { parse, buildDays, combine, kindOf, isNight, nearestStation, agreement, phrase, gradi, amount, dayWords } from '../public/forecast.js';
 import { parseBulletin, parseStation } from '../public/osmer.js';
 import { fixture } from './fixture.mjs';
 const now = Date.parse('2026-12-31T13:20Z'), days = buildDays(parse(fixture()), now), names = d => d.models.map(m => m.name).join();
@@ -64,4 +64,13 @@ test('altezza del sole', async () => {
   const sun = new Function(src.slice(src.indexOf('export const sunHeight'), src.indexOf('// Opacità della nuvola')).replace('export const', 'return') )();
   const deg = (...a) => Math.asin(sun(...a)) * 180 / Math.PI;
   assert.ok(Math.abs(deg(Date.UTC(2027, 5, 21, 11, 10), 46, 13.2) - 67.4) < 1.5); assert.ok(Math.abs(deg(Date.UTC(2027, 0, 1, 11, 11), 46, 13.2) - 21) < 1.5); assert.ok(deg(Date.UTC(2027, 0, 1, 23), 46, 13.2) < -50);
+});
+
+test('quantità del giorno', () => {
+  const a = (kind, mm, snow = 0) => amount({ kind, mm, snow });
+  assert.equal(a('r', 12.4), '12 mm'); assert.equal(a('r', 0.4), '<1 mm'); assert.equal(a('c', 0.4), ''); assert.equal(a('c', 1.2), '1 mm'); assert.equal(a('s', 0), ''); assert.equal(a('n', 10, 7), '7 cm'); assert.equal(a('n', 1, 0.6), '<1 cm');
+  const mk = f => buildDays({ offset: 3600, hours: Array.from({ length: 24 }, (_, i) => `2027-01-05T${String(i).padStart(2, '0')}:00`), data: Object.fromEntries(['italia_meteo_arpae_icon_2i', 'icon_d2', 'ecmwf_ifs', 'icon_eu', 'icon_global', 'gfs_seamless'].map(m => [m, Array.from({ length: 24 }, (_, i) => ({ temp: 5, mm: f(i), snow: 0, kind: f(i) ? 'r' : 'v', hum: 50, wind: 5 }))])) }, now)[0];
+  const notte = mk(i => (i < 5 ? 4 : 0)); assert.equal(dayWords(notte), 'pioggia di notte'); assert.equal(amount(notte), '20 mm'); assert.equal(notte.kind, 'v');
+  const rovescio = mk(i => (i === 15 ? 12 : 0)); assert.equal(dayWords(rovescio), 'pioggia'); assert.equal(dayWords(mk(i => (i === 15 ? 2 : 0))), 'qualche goccia'); assert.equal(dayWords(mk(() => 0)), 'poco nuvoloso');
+  for (const d of days) assert.ok(Math.abs(d.mm - d.hours.reduce((q, h) => q + h.est.mm, 0)) < 1e-9);
 });

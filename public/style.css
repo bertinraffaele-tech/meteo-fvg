@@ -67,3 +67,5 @@ dialog{width:min(100%,560px);max-width:none;height:100%;max-height:none;margin:0
 .strip.dry button{height:130px}.strip.dry .curve{height:130px}
 .fid{padding:14px 20px;border-top:1px solid var(--line);font-size:16px;font-weight:700}.fid:empty{display:none}
 .foto{filter:brightness(1.35) contrast(.82)}
+.days small{font-size:13px;font-weight:700;color:var(--blue);white-space:nowrap;letter-spacing:-.2px}.tot{padding:2px 20px 10px;font-size:15px}
+.tot12{font-size:17px;font-weight:700;margin-bottom:10px}#frase li em{font-style:normal;font-weight:700;white-space:nowrap}#frase li b:last-child{min-width:34px;text-align:right}

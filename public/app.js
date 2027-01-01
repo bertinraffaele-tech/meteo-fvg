@@ -1,4 +1,4 @@
-import { MODELS, VARS, parse, buildDays, agreement, isNight, localHour, nearestStation, phrase, dayWords } from './forecast.js';
+import { MODELS, VARS, parse, buildDays, agreement, isNight, localHour, nearestStation, phrase, dayWords, amount } from './forecast.js';
 import { collectNear } from './osmer.js';
 import { showRadar, hideRadar, moveRadar, onLocate } from './radar.js';
 const $ = id => document.getElementById(id);
@@ -38,7 +38,8 @@ function notice() {
   if (S.err) return `<div class="note bad" role="alert">${esc(S.err)}${S.at ? ` Mostro i dati delle ${clock(S.at)}.` : ''} <button data-act="retry">Riprova</button></div>`;
   return old ? `<div class="note">Dati di ${new Date(S.at).toLocaleString('it-IT', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}. <button data-act="retry">Aggiorna</button></div>` : '';
 }
-const daysBar = () => `<div class="days">${S.days.map(d => `<button data-day="${d.date}" aria-pressed="${d === day()}" aria-label="${esc(dayLong(d.date))}"><b>${dayName(d)}</b>${icon(d.kind, false, 30)}<i>${r0(d.max)}°</i><s>${r0(d.min)}°</s></button>`).join('')}</div>`;
+const inTutto = x => { const a = amount(x), n = a.startsWith('<'); return a ? `${n ? 'meno di ' : 'circa '}${a.replace('<', '')} di ${x.kind === 'n' ? 'neve' : 'pioggia'}` : ''; };
+const daysBar = () => `<div class="days">${S.days.map(d => `<button data-day="${d.date}" aria-pressed="${d === day()}" aria-label="${esc(dayLong(d.date))}"><b>${dayName(d)}</b>${icon(d.kind, false, 30)}<i>${r0(d.max)}°</i><s>${r0(d.min)}°</s>${amount(d) ? `<small>${esc(amount(d))}</small>` : ''}</button>`).join('')}</div>`;
 
 function bulletin(d) {
   const o = S.osmer; if (!o) return '';
@@ -68,7 +69,7 @@ function drawOggi() {
 <div class="when">${isNow ? 'Adesso' : cap(fmt(d.date, { weekday: 'long', day: 'numeric' })) + ', ore ' + h.time.slice(11)}</div><div class="big">${r0(st ? st.t : e.temp)}°</div><div class="cond">${e.label}</div></section>
 <div class="facts"><span>${e.kind === 'n' ? 'Neve' : 'Pioggia'} <b>${seen}</b></span><span>Vento <b>${e.wind === null ? '–' : r0(e.wind) + ' km/h'}</b></span><span>Umidità <b>${e.hum === null ? '–' : r0(e.hum) + '%'}</b></span></div>
 ${notice()}${st ? `<div class="note">Temperatura misurata a ${esc(st.nome)} alle ${clock(st.ora)}${st.mm > 0 ? `, ${mmText(st.mm)} nell’ultima ora` : ''}. Il resto è previsto.</div>` : ''}
-${daysBar()}${strip(d)}
+${daysBar()}${inTutto(d) ? `<p class="tot">${d.isToday ? 'Da adesso a mezzanotte' : cap(fmt(d.date, { weekday: 'long' }))}: <b>${inTutto(d)}</b></p>` : ''}${strip(d)}
 <p class="fid">${agreement(d.hours)}</p>${bulletin(d)}<p class="src">Stima calcolata su ${d.models.length === 1 ? 'un modello meteo' : d.models.length + ' modelli meteo'}, dati <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) delle ${clock(S.at)}. Per le allerte segui la Protezione Civile.</p>`;
   document.querySelector('.strip').scrollLeft = old; $('oggi').scrollTop = scr;
 }
@@ -78,14 +79,15 @@ const TINT = { s: ['#ffc527', '#10243e'], v: ['#8fd0f7', '#10243e'], c: ['#b9cbd
 function drawFrase() {
   const el = $('frase'), p = phrase(S.days), head = `<button class="place" data-act="places">${PIN}${esc(S.place.name)}</button>`, scr = el.scrollTop;
   if (!p) { el.style.background = TINT.v[0]; el.style.color = TINT.v[1]; el.innerHTML = `<div class="say">${head}</div>${notice() || '<div class="say" role="status">Carico le previsioni…</div>'}`; return; }
-  const dry = 'svcf'.includes(p.kind), [bg, ink] = dry && night(p.hours[0].time) ? ['#14284d', '#ffffff'] : TINT[p.kind], st = station(), t = st ? st.t : p.hours[0].est.temp, top = Math.max(2, ...p.hours.map(h => h.est.mm));
+  const dry = 'svcf'.includes(p.kind), [bg, ink] = dry && night(p.hours[0].time) ? ['#14284d', '#ffffff'] : TINT[p.kind], st = station(), t = st ? st.t : p.hours[0].est.temp, top = Math.max(2, ...p.hours.map(h => h.est.mm)), sum = k => p.hours.reduce((q, h) => q + h.est[k], 0);
+  const wets = p.hours.filter(h => 'rnt'.includes(h.est.kind)), tot = inTutto({ kind: wets.length ? (wets.filter(h => h.est.kind === 'n').length * 2 > wets.length ? 'n' : 'r') : 'c', mm: sum('mm'), snow: sum('snow') });
   const rained = st?.mm > 0 && !'rnt'.includes(p.hours[0].est.kind) ? ` Nell’ultima ora ha piovuto: ${mmText(st.mm)}.` : '';
   el.style.background = bg; el.style.color = ink;
   el.innerHTML = `<div class="say">${head}<p class="nowt"><b>${r0(t)}°</b> ${st ? `misurati alle ${clock(st.ora)}` : 'adesso'}</p><h1>${`${p.text} ${p.temp}`.replace(/(alle|dalle) (?=\d)|(?<=\d) (?=grad)/g, m => m.trimEnd() + '\u00a0')}</h1></div>${notice()}
-<div class="say">${p.hours.some(h => h.est.mm >= 0.05) ? `<div class="blocks" role="img" aria-label="Pioggia prevista nelle prossime ${p.hours.length} ore">${p.hours.map(h => `<i><u style="height:${h.est.mm >= 0.05 ? Math.max(12, r0(h.est.mm / top * 100)) : 0}%"></u></i>`).join('')}</div>
+<div class="say">${tot ? `<p class="tot12">${cap(tot)} nelle prossime ${p.hours.length} ore</p>` : ''}${p.hours.some(h => h.est.mm >= 0.05) ? `<div class="blocks" role="img" aria-label="Pioggia prevista nelle prossime ${p.hours.length} ore">${p.hours.map(h => `<i><u style="height:${h.est.mm >= 0.05 ? Math.max(12, r0(h.est.mm / top * 100)) : 0}%"></u></i>`).join('')}</div>
 <div class="axis"><span>Ora</span>${[4, 8].filter(i => p.hours[i]).map(i => `<span style="left:${i / p.hours.length * 100}%">${p.hours[i].time.slice(11)}</span>`).join('')}</div>` : ''}
 <p class="trust">${p.trust}${rained}</p>
-<ul>${S.days.slice(1).map((d, i) => `<li><button data-day="${d.date}" data-open="1"><b>${i ? cap(fmt(d.date, { weekday: 'long' })) : 'Domani'}</b><span>${dayWords(d)}</span><b>${r0(d.max)}°</b></button></li>`).join('')}</ul>
+<ul>${S.days.slice(1).map((d, i) => `<li><button data-day="${d.date}" data-open="1"><b>${i ? cap(fmt(d.date, { weekday: 'long' })) : 'Domani'}</b><span>${dayWords(d)}</span>${amount(d) ? `<em>${esc(amount(d))}</em>` : ''}<b>${r0(d.max)}°</b></button></li>`).join('')}</ul>
 <button class="classic" data-day="${S.days[0].date}" data-open="1">Vedi ora per ora</button><p class="cred">Stima da modelli tramite <a href="https://open-meteo.com/">Open-Meteo</a>. Misure <a href="https://www.meteo.fvg.it/">ARPA FVG</a>. Per le allerte segui la Protezione Civile.</p></div>`;
   el.scrollTop = scr;
 }
