@@ -1,4 +1,4 @@
-package it.meteofvg.app;
+package it.mandimeteo.app;
 
 import android.Manifest;
 import android.app.Activity;
@@ -17,12 +17,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Map;
 
-/** Mostra l'app web contenuta nell'APK e le permette di leggere i dati OSMER. */
+/** Mostra l'app web pubblicata, così si aggiorna da sola; se non si carica usa la copia contenuta nell'APK, a cui fa leggere i dati OSMER. */
 public class MainActivity extends Activity {
   // Dominio riservato (.invalid): non esiste in rete, risponde solo questa app.
-  static final String HOST = "app.meteofvg.invalid", ORIGIN = "https://" + HOST + "/", OSMER = "https://dev.meteo.fvg.it/";
+  static final String HOST = "app.meteofvg.invalid", ORIGIN = "https://" + HOST + "/", OSMER = "https://dev.meteo.fvg.it/",
+      SITE = "https://bertinraffaele-tech.github.io/", WEB = SITE + "meteo-fvg/";
   static final Map<String, String> TYPES = Map.of("html", "text/html", "js", "text/javascript", "css", "text/css", "json", "application/json",
-      "webmanifest", "application/manifest+json", "png", "image/png", "woff2", "font/woff2", "txt", "text/plain");
+      "webmanifest", "application/manifest+json", "png", "image/png", "webp", "image/webp", "woff2", "font/woff2", "txt", "text/plain");
   private WebView web;
   private GeolocationPermissions.Callback geo;
   private String geoOrigin;
@@ -46,20 +47,23 @@ public class MainActivity extends Activity {
     web.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return HOST.equals(r.getUrl().getHost()) ? serve(r.getUrl()) : null; }
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-        if (HOST.equals(r.getUrl().getHost())) return false;
+        if (HOST.equals(r.getUrl().getHost()) || r.getUrl().toString().startsWith(WEB)) return false;
         if ("https".equals(r.getUrl().getScheme())) try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) { }
         return true;
       }
+      @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) spare(v, r.getUrl()); }
+      @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) { if (r.isForMainFrame()) spare(v, r.getUrl()); }
+      private void spare(WebView v, Uri u) { if (!HOST.equals(u.getHost())) v.post(() -> v.loadUrl(ORIGIN + "index.html")); }
     });
     web.setWebChromeClient(new WebChromeClient() {
       @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
-        if (!ORIGIN.startsWith(origin)) { cb.invoke(origin, false, false); return; }
+        if (!ORIGIN.startsWith(origin) && !SITE.startsWith(origin)) { cb.invoke(origin, false, false); return; }
         if (allowed()) { cb.invoke(origin, true, false); return; }
         geo = cb; geoOrigin = origin;
         requestPermissions(new String[] { Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION }, 1);
       }
     });
-    web.loadUrl(ORIGIN + "index.html");
+    web.loadUrl(WEB);
   }
 
   private boolean allowed() { return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
