@@ -69,3 +69,5 @@ dialog{width:min(100%,560px);max-width:none;height:100%;max-height:none;margin:0
 .foto{filter:brightness(1.35) contrast(.82)}
 .days small{font-size:13px;font-weight:700;color:var(--blue);white-space:nowrap;letter-spacing:-.2px}.tot{padding:2px 20px 10px;font-size:15px}
 .tot12{font-size:17px;font-weight:700;margin-bottom:10px}#frase li em{font-style:normal;font-weight:700;white-space:nowrap}#frase li b:last-child{min-width:34px;text-align:right}
+
+.place i,.aplace i{font-style:normal;font-weight:500}.place span:has(i){font-size:16px}.place i::before,.aplace i::before{content:' · '}

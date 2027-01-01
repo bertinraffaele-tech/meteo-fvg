@@ -74,3 +74,10 @@ test('quantità del giorno', () => {
   const rovescio = mk(i => (i === 15 ? 12 : 0)); assert.equal(dayWords(rovescio), 'pioggia'); assert.equal(dayWords(mk(i => (i === 15 ? 2 : 0))), 'qualche goccia'); assert.equal(dayWords(mk(() => 0)), 'poco nuvoloso');
   for (const d of days) assert.ok(Math.abs(d.mm - d.hours.reduce((q, h) => q + h.est.mm, 0)) < 1e-9);
 });
+
+test('paese della posizione', async () => {
+  const { nearestTown } = await import('../public/paese.js'), { readFileSync } = await import('node:fs'), l = JSON.parse(readFileSync(new URL('../public/data/paesi.json', import.meta.url)));
+  assert.equal(nearestTown(l, 46.0693, 13.2372), 'Udine'); assert.equal(nearestTown(l, 45.962, 12.979), 'Codroipo'); assert.equal(nearestTown(l, 46.1996, 12.9036), 'Castelnovo del Friuli');
+  assert.equal(nearestTown(l, 46.09, 13.22), 'Udine'); assert.equal(nearestTown(l, 30, -40), ''); assert.equal(nearestTown([], 46, 13), '');
+  assert.equal(nearestTown([['Fiji', -17, 179.99, 9]], -17, -179.99), 'Fiji');
+});

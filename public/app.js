@@ -1,11 +1,19 @@
 import { MODELS, VARS, parse, buildDays, agreement, isNight, localHour, nearestStation, phrase, dayWords, amount } from './forecast.js';
 import { collectNear } from './osmer.js';
+import { townAt } from './paese.js';
 import { showRadar, hideRadar, moveRadar, onLocate } from './radar.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const S = { place: store.get('mia') ?? store.get('place') ?? { name: 'Udine', lat: 46.0693, lon: 13.2372 }, fc: null, at: 0, days: [], date: null, time: null, osmer: null, err: '', view: 'frase' };
 
+const mine = p => p.gps || p.name === 'La mia posizione';
+const title = p => (mine(p) ? `<span>${p.old ? 'Ultima posizione' : 'La mia posizione'}${p.town ? `<i>${esc(p.town)}</i>` : ''}</span>` : `<span>${esc(p.name)}</span>`);
+// Scrive accanto a "La mia posizione" il paese in cui ci si trova; old = il telefono non ha dato la posizione, è quella di prima.
+async function label(s, at = s, old = false) {
+  const town = await townAt(at.lat, at.lon); if (s !== S.place) return;
+  if (town) s.town = town; store.set('place', s); store.set('mia', s); s.old = old; draw();
+}
 const P = {
   sun: 'M16 10a6 6 0 1 0 .01 0ZM16 3v2M16 27v2M3 16h2M27 16h2M6.8 6.8l1.4 1.4M23.8 23.8l1.4 1.4M25.2 6.8l-1.4 1.4M8.2 23.8l-1.4 1.4', small: 'M11 7a4.5 4.5 0 1 0 .01 0ZM11 2v1M2 11.5h1M4.6 5l.8.8M17.4 5l-.8.8',
   moon: 'M20 4a12 12 0 1 0 8 17A10 10 0 0 1 20 4Z', low: 'M9 27h15a6 6 0 0 0 .6-12A8.5 8.5 0 0 0 8.4 16 5.5 5.5 0 0 0 9 27Z', high: 'M9 20h15a6 6 0 0 0 .6-12A8.5 8.5 0 0 0 8.4 9 5.5 5.5 0 0 0 9 20Z' };
@@ -59,13 +67,13 @@ function strip(d) {
 }
 function drawOggi() {
   const d = day();
-  if (!d) { $('oggi').innerHTML = `<section class="hero" style="background:#6cc0f7"><button class="place" data-act="places">${esc(S.place.name)}</button></section>${notice() || '<div class="note" role="status">Carico le previsioni…</div>'}`; return; }
+  if (!d) { $('oggi').innerHTML = `<section class="hero" style="background:#6cc0f7"><button class="place" data-act="places">${title(S.place)}</button></section>${notice() || '<div class="note" role="status">Carico le previsioni…</div>'}`; return; }
   const h = d.hours.find(x => x.time === S.time) ?? d.hours[0], e = h.est, isNow = d.isToday && h === d.hours[0], dark = night(h.time), t = Date.parse(h.time + 'Z'), iso = x => new Date(x).toISOString().slice(0, 16);
   const low = !dark && 'sv'.includes(e.kind) && (night(iso(t - 36e5)) || night(iso(t + 36e5))), sc = scene(e.kind, dark, low);
   const st = isNow ? nearestStation(S.osmer?.stazioni.filter(x => Math.abs(Date.now() - Date.parse(x.ora)) < 2.5 * 36e5), S.place.lat, S.place.lon, S.fc.elevation) : null;
   const seen = e.wet === 0 ? 'no' : e.wet === e.of ? 'sì' : e.wet * 2 > e.of ? 'probabile' : 'poco probabile';
   const old = document.querySelector('.strip')?.scrollLeft ?? 0, scr = $('oggi').scrollTop;
-  $('oggi').innerHTML = `<section class="hero" style="background:${sc.bg};color:${sc.ink}">${sc.svg}<button class="place" data-act="places"><svg class="pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>${esc(S.place.name)}</button>
+  $('oggi').innerHTML = `<section class="hero" style="background:${sc.bg};color:${sc.ink}">${sc.svg}<button class="place" data-act="places"><svg class="pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>${title(S.place)}</button>
 <div class="when">${isNow ? 'Adesso' : cap(fmt(d.date, { weekday: 'long', day: 'numeric' })) + ', ore ' + h.time.slice(11)}</div><div class="big">${r0(st ? st.t : e.temp)}°</div><div class="cond">${e.label}</div></section>
 <div class="facts"><span>${e.kind === 'n' ? 'Neve' : 'Pioggia'} <b>${seen}</b></span><span>Vento <b>${e.wind === null ? '–' : r0(e.wind) + ' km/h'}</b></span><span>Umidità <b>${e.hum === null ? '–' : r0(e.hum) + '%'}</b></span></div>
 ${notice()}${st ? `<div class="note">Temperatura misurata a ${esc(st.nome)} alle ${clock(st.ora)}${st.mm > 0 ? `, ${mmText(st.mm)} nell’ultima ora` : ''}. Il resto è previsto.</div>` : ''}
@@ -77,7 +85,7 @@ const PIN = '<svg class="pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7
 const station = () => nearestStation(S.osmer?.stazioni.filter(x => Math.abs(Date.now() - Date.parse(x.ora)) < 2.5 * 36e5), S.place.lat, S.place.lon, S.fc?.elevation);
 const TINT = { s: ['#ffc527', '#10243e'], v: ['#8fd0f7', '#10243e'], c: ['#b9cbd9', '#10243e'], f: ['#d8dad6', '#10243e'], r: ['#1c449c', '#ffffff'], n: ['#e4eff8', '#10243e'], t: ['#43306f', '#ffffff'] };
 function drawFrase() {
-  const el = $('frase'), p = phrase(S.days), head = `<button class="place" data-act="places">${PIN}${esc(S.place.name)}</button>`, scr = el.scrollTop;
+  const el = $('frase'), p = phrase(S.days), head = `<button class="place" data-act="places">${PIN}${title(S.place)}</button>`, scr = el.scrollTop;
   if (!p) { el.style.background = TINT.v[0]; el.style.color = TINT.v[1]; el.innerHTML = `<div class="say">${head}</div>${notice() || '<div class="say" role="status">Carico le previsioni…</div>'}`; return; }
   const dry = 'svcf'.includes(p.kind), [bg, ink] = dry && night(p.hours[0].time) ? ['#14284d', '#ffffff'] : TINT[p.kind], st = station(), t = st ? st.t : p.hours[0].est.temp, top = Math.max(2, ...p.hours.map(h => h.est.mm)), sum = k => p.hours.reduce((q, h) => q + h.est[k], 0);
   const wets = p.hours.filter(h => 'rnt'.includes(h.est.kind)), tot = inTutto({ kind: wets.length ? (wets.filter(h => h.est.kind === 'n').length * 2 > wets.length ? 'n' : 'r') : 'c', mm: sum('mm'), snow: sum('snow') });
@@ -91,7 +99,7 @@ function drawFrase() {
 <button class="classic" data-day="${S.days[0].date}" data-open="1">Vedi ora per ora</button><p class="cred">Stima da modelli tramite <a href="https://open-meteo.com/">Open-Meteo</a>. Misure <a href="https://www.meteo.fvg.it/">ARPA FVG</a>. Per le allerte segui la Protezione Civile.</p></div>`;
   el.scrollTop = scr;
 }
-function draw() { drawFrase(); drawOggi(); }
+function draw() { $('a-place').innerHTML = title(S.place); drawFrase(); drawOggi(); }
 function go(v) { S.view = v; for (const x of ['frase', 'oggi', 'radar']) $(x).hidden = x !== v; document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === v)); v === 'radar' ? showRadar(S.place) : hideRadar(); }
 
 const key = p => `fc:${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
@@ -131,7 +139,7 @@ async function loadOsmer() {
 }
 
 const dlg = $('places'), msg = t => { $('p-msg').textContent = t; };
-function pick(p) { S.place = { name: p.name, lat: p.lat, lon: p.lon, gps: p.gps }; store.set('place', S.place); if (p.gps) store.set('mia', S.place); store.set('recent', [p, ...(store.get('recent') ?? []).filter(x => x.name !== p.name)].slice(0, 6)); Object.assign(S, { fc: null, days: [], at: 0, date: null, time: null }); dlg.close(); moveRadar(S.place); load(); if (ANDROID) loadOsmer(); }
+function pick(p) { S.place = { name: p.name, lat: p.lat, lon: p.lon, gps: p.gps }; store.set('place', S.place); if (p.gps) store.set('mia', S.place); store.set('recent', [p, ...(store.get('recent') ?? []).filter(x => x.name !== p.name)].slice(0, 6)); Object.assign(S, { fc: null, days: [], at: 0, date: null, time: null }); dlg.close(); moveRadar(S.place); load(); if (p.gps) label(S.place); if (ANDROID) loadOsmer(); }
 function list(a) { $('results').innerHTML = a.map((p, i) => `<li><button data-i="${i}">${esc(p.name)}<small>${esc(p.sub ?? '')}</small></button></li>`).join(''); $('results').onclick = e => { const b = e.target.closest('button'); if (b) pick(a[+b.dataset.i]); }; }
 let timer, seq = 0, own = null;
 // Al servizio di ricerca mancano alcuni comuni (per esempio Castelnovo del Friuli): si guarda anche nell'elenco della mappa.
@@ -160,8 +168,9 @@ $('close').onclick = () => dlg.close();
 const here = p => ({ name: 'La mia posizione', gps: true, lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) });
 // All'apertura l'app usa sempre la posizione del telefono; poi, finché si resta su "La mia posizione", la segue (oltre 1,5 km si aggiorna).
 function follow(opening) {
-  const s = S.place, mine = s.gps || s.name === 'La mia posizione'; if (!(mine || opening) || !navigator.geolocation) return;
-  navigator.geolocation.getCurrentPosition(p => { const n = here(p); if (s === S.place && !dlg.open && (!mine || Math.hypot((n.lat - s.lat) * 111, (n.lon - s.lon) * 111 * Math.cos(n.lat * Math.PI / 180)) > 1.5)) pick(n); }, e => {
+  const s = S.place, me = mine(s); if (!(me || opening) || !navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(p => { const n = here(p); if (s !== S.place || dlg.open) return; if (!me || Math.hypot((n.lat - s.lat) * 111, (n.lon - s.lon) * 111 * Math.cos(n.lat * Math.PI / 180)) > 1.5) pick(n); else label(s, n); }, e => {
+    if (me && s === S.place) label(s, s, true);
     const last = store.get('place'); if (opening && e.code === 1 && s === S.place && !dlg.open && last && !last.gps && last.name !== s.name) pick(last); // permesso negato: si torna all'ultimo posto scelto
   }, { timeout: 12000, maximumAge: 3e5 });
 }

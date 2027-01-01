@@ -9,7 +9,7 @@ let map, me, frames = [], cur = 0, timer = null, rain = true, cloud = true, chec
 let place, grids = null, asked = '';
 async function arrival() {
   const p = place; if (!p || !frames.length) return;
-  const id = [p.lat, p.lon, dpc, rv.at(-1)?.path].join(), say = (a, b) => { $('a-title').textContent = a; $('a-text').textContent = b; }; $('a-place').textContent = p.name;
+  const id = [p.lat, p.lon, dpc, rv.at(-1)?.path].join(), say = (a, b) => { $('a-title').textContent = a; $('a-text').textContent = b; };
   if (grids?.id !== id) {
     if (asked === id) return; asked = id; grids = null; say('Guardo il radar…', '');
     try {
